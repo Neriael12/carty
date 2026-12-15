@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException
+
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -93,6 +94,50 @@ def get_infra_checks_count():
         return {"count": response.count}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"שגיאה בספירת רשומות: {exc}")
+
+
+# ==============================================================================
+# E2E - אייל מרסיאנו - חיפוש רשומות לפי שם חבר צוות
+# ==============================================================================
+
+@app.get("/api/infra-checks/search")
+def search_infra_checks(
+    name: str = Query(..., min_length=1, max_length=100)
+):
+    """חיפוש רשומות לפי שם חבר צוות."""
+    name = name.strip()
+
+    if not name:
+        raise HTTPException(
+            status_code=400,
+            detail="יש להזין שם לחיפוש",
+        )
+
+    sb = get_supabase()
+
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase אינו מוגדר",
+        )
+
+    try:
+        response = (
+            sb.table("infra_checks")
+            .select("*")
+            .ilike("member_name", f"%{name}%")
+            .order("created_at", desc=True)
+            .limit(20)
+            .execute()
+        )
+        return {"items": response.data}
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="שגיאה בחיפוש רשומות ב-Supabase",
+        ) from exc
+
 
 # ==============================================================================
 # מקום לבדיקות E2E נוספות של חברי הצוות (שלב ג1):
