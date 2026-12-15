@@ -8,6 +8,19 @@ export default function App() {
   const [memberName, setMemberName] = useState('נריה אלבז')
   const [actionNote, setActionNote] = useState('בדיקת חיבור Frontend -> Backend -> Supabase')
   const [submitting, setSubmitting] = useState(false)
+  const [recordsCount, setRecordsCount] = useState(null)
+
+  async function fetchRecordsCount() {
+    try {
+      const res = await fetch('/api/infra-checks/count')
+      const data = await res.json()
+      if (res.ok) {
+        setRecordsCount(data.count)
+      }
+    } catch (err) {
+      setChecksStatus(`שגיאה בספירת רשומות: ${err.message}`)
+    }
+  }
 
   async function loadStatusAndChecks() {
     setHealthError('')
@@ -178,6 +191,15 @@ export default function App() {
               ))}
             </ul>
           )}
+
+          <div style={{ marginTop: '16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button type="button" className="btn btn-primary" onClick={fetchRecordsCount} disabled={!health}>
+              הצג מספר רשומות ב-infra_checks
+            </button>
+            {recordsCount !== null && (
+              <strong>סה"כ רשומות: {recordsCount}</strong>
+            )}
+          </div>
         </section>
       </main>
     </div>

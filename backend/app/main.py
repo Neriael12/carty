@@ -79,6 +79,21 @@ def create_infra_check(payload: InfraCheckCreate):
         raise HTTPException(status_code=500, detail=f"שגיאה בכתיבה ל-Supabase: {exc}")
 
 
+@app.get("/api/infra-checks/count")
+def get_infra_checks_count():
+    """ספירת כמות הרשומות בטבלת infra_checks."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
+        )
+    try:
+        response = sb.table("infra_checks").select("id", count="exact").execute()
+        return {"count": response.count}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"שגיאה בספירת רשומות: {exc}")
+
 # ==============================================================================
 # מקום לבדיקות E2E נוספות של חברי הצוות (שלב ג1):
 # כל חבר צוות פותח Branch נפרד ומוסיף כאן Endpoint + קריאה ממסך הפתיחה ב-Frontend
