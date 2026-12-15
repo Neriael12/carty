@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 
 export default function App() {
@@ -9,6 +10,45 @@ export default function App() {
   const [actionNote, setActionNote] = useState('בדיקת חיבור Frontend -> Backend -> Supabase')
   const [submitting, setSubmitting] = useState(false)
   const [recordsCount, setRecordsCount] = useState(null)
+
+  // E2E - אייל מרסיאנו - חיפוש לפי שם חבר צוות
+  const [searchName, setSearchName] = useState('')
+  const [searchResults, setSearchResults] = useState(null)
+  const [searchError, setSearchError] = useState('')
+  const [searching, setSearching] = useState(false)
+
+  async function searchInfraChecks(e) {
+    e.preventDefault()
+
+    const name = searchName.trim()
+    if (!name) return
+
+    setSearching(true)
+    setSearchError('')
+    setSearchResults(null)
+
+    try {
+      const res = await fetch(
+        `/api/infra-checks/search?name=${encodeURIComponent(name)}`
+      )
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(
+          typeof data.detail === 'string'
+            ? data.detail
+            : `HTTP ${res.status}`
+        )
+      }
+
+      setSearchResults(data.items || [])
+    } catch (err) {
+      setSearchError(`שגיאה בחיפוש: ${err.message}`)
+    } finally {
+      setSearching(false)
+    }
+  }
 
   async function fetchRecordsCount() {
     try {
@@ -200,6 +240,69 @@ export default function App() {
               <strong>סה"כ רשומות: {recordsCount}</strong>
             )}
           </div>
+        </section>
+
+        {/* E2E - אייל מרסיאנו */}
+        <section className="card">
+          <h2>חיפוש רשומות לפי שם חבר צוות</h2>
+
+          <p className="hint">
+            חיפוש רשומות בטבלת infra_checks באמצעות
+            בקשת GET לשרת ושליפת נתונים מ-Supabase.
+          </p>
+
+          <form className="check-form" onSubmit={searchInfraChecks}>
+            <input
+              type="text"
+              placeholder="הזן שם חבר צוות"
+              value={searchName}
+              onChange={(e) => setSearchName(e.target.value)}
+              maxLength={100}
+              required
+            />
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={
+                searching ||
+                !health?.supabase_configured ||
+                !searchName.trim()
+              }
+            >
+              {searching ? 'מחפש...' : 'חיפוש'}
+            </button>
+          </form>
+
+          {searchError && (
+            <div className="alert">{searchError}</div>
+          )}
+
+          {searchResults !== null && (
+            <div>
+              <p>נמצאו {searchResults.length} תוצאות</p>
+
+              {searchResults.length === 0 && (
+                <p>לא נמצאו רשומות מתאימות.</p>
+              )}
+
+              <ul className="checks-list">
+                {searchResults.map((item) => (
+                  <li key={item.id}>
+                    <span className="member">
+                      {item.member_name}
+                    </span>
+                    <span className="note">
+                      {item.action_note}
+                    </span>
+                    <span className="time">
+                      {new Date(item.created_at).toLocaleString('he-IL')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </main>
     </div>
