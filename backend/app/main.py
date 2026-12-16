@@ -4,11 +4,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.db import get_supabase, is_supabase_configured
+from app.routers.auth import router as auth_router
 
 app = FastAPI(
     title="CARTY API",
-    description="Backend API for CARTY event carpooling app (Stage C1 Infrastructure)",
-    version="0.1.0",
+    description="Backend API for CARTY event carpooling app",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -18,6 +19,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router)
 
 
 class InfraCheckCreate(BaseModel):
