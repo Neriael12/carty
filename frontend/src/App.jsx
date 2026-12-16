@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 
 export default function App() {
-  // S1 Auth state (AB#72)
+  // S1 Auth state (AB#72, AB#73)
+  const [authMode, setAuthMode] = useState('login')
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('carty_user')
@@ -11,6 +12,8 @@ export default function App() {
       return null
     }
   })
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
   const [regFullName, setRegFullName] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPhone, setRegPhone] = useState('')
@@ -177,6 +180,40 @@ export default function App() {
     }
   }
 
+  async function handleLogin(e) {
+    e.preventDefault()
+    setAuthError('')
+    setAuthSuccess('')
+    setAuthLoading(true)
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(
+          typeof data.detail === 'string'
+            ? data.detail
+            : `שגיאה בהתחברות (HTTP ${res.status})`
+        )
+      }
+      localStorage.setItem('carty_token', data.access_token)
+      localStorage.setItem('carty_user', JSON.stringify(data.user))
+      setCurrentUser(data.user)
+      setAuthSuccess(`התחברת בהצלחה, ${data.user.full_name}!`)
+      setLoginPassword('')
+    } catch (err) {
+      setAuthError(err.message)
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
   function handleLogout() {
     localStorage.removeItem('carty_token')
     localStorage.removeItem('carty_user')
@@ -187,6 +224,24 @@ export default function App() {
 
   useEffect(() => {
     loadStatusAndChecks()
+    const token = localStorage.getItem('carty_token')
+    if (token) {
+      fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .then((data) => {
+          if (data?.user) {
+            setCurrentUser(data.user)
+            localStorage.setItem('carty_user', JSON.stringify(data.user))
+          }
+        })
+        .catch(() => {
+          localStorage.removeItem('carty_token')
+          localStorage.removeItem('carty_user')
+          setCurrentUser(null)
+        })
+    }
   }, [])
 
   return (
@@ -205,9 +260,9 @@ export default function App() {
       </header>
 
       <main className="container">
-        {/* S1: הרשמה לחשבון (AB#72) */}
+        {/* S1: התחברות והרשמה לחשבון (AB#72, AB#73) */}
         <section className="card">
-          <h2>הצטרפות למערכת CARTY (מסך S1)</h2>
+          <h2>כניסה והצטרפות ל-CARTY (מסך S1)</h2>
           {currentUser ? (
             <div className="user-banner">
               <div>
@@ -221,46 +276,99 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <form className="auth-form" onSubmit={handleRegister}>
-              <input
-                type="text"
-                placeholder="שם מלא"
-                value={regFullName}
-                onChange={(e) => setRegFullName(e.target.value)}
-                minLength={2}
-                required
-              />
-              <input
-                type="email"
-                placeholder="כתובת אימייל"
-                value={regEmail}
-                onChange={(e) => setRegEmail(e.target.value)}
-                required
-              />
-              <input
-                type="tel"
-                placeholder="מספר טלפון (למשל 0501234567)"
-                value={regPhone}
-                onChange={(e) => setRegPhone(e.target.value)}
-                minLength={9}
-                required
-              />
-              <input
-                type="password"
-                placeholder="סיסמה (לפחות 6 תווים)"
-                value={regPassword}
-                onChange={(e) => setRegPassword(e.target.value)}
-                minLength={6}
-                required
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={authLoading || !health?.supabase_configured}
-              >
-                {authLoading ? 'רושם חשבון...' : 'הרשמה ל-CARTY'}
-              </button>
-            </form>
+            <>
+              <div className="auth-tabs">
+                <button
+                  type="button"
+                  className={`tab-btn ${authMode === 'login' ? 'active' : ''}`}
+                  onClick={() => {
+                    setAuthMode('login')
+                    setAuthError('')
+                    setAuthSuccess('')
+                  }}
+                >
+                  התחברות
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${authMode === 'register' ? 'active' : ''}`}
+                  onClick={() => {
+                    setAuthMode('register')
+                    setAuthError('')
+                    setAuthSuccess('')
+                  }}
+                >
+                  הרשמה חדשה
+                </button>
+              </div>
+
+              {authMode === 'login' ? (
+                <form className="auth-form" onSubmit={handleLogin}>
+                  <input
+                    type="email"
+                    placeholder="כתובת אימייל"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="password"
+                    placeholder="סיסמה"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={authLoading || !health?.supabase_configured}
+                  >
+                    {authLoading ? 'מתחבר...' : 'התחברות ל-CARTY'}
+                  </button>
+                </form>
+              ) : (
+                <form className="auth-form" onSubmit={handleRegister}>
+                  <input
+                    type="text"
+                    placeholder="שם מלא"
+                    value={regFullName}
+                    onChange={(e) => setRegFullName(e.target.value)}
+                    minLength={2}
+                    required
+                  />
+                  <input
+                    type="email"
+                    placeholder="כתובת אימייל"
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="tel"
+                    placeholder="מספר טלפון (למשל 0501234567)"
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    minLength={9}
+                    required
+                  />
+                  <input
+                    type="password"
+                    placeholder="סיסמה (לפחות 6 תווים)"
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={authLoading || !health?.supabase_configured}
+                  >
+                    {authLoading ? 'רושם חשבון...' : 'הרשמה ל-CARTY'}
+                  </button>
+                </form>
+              )}
+            </>
           )}
           {authError && <div className="alert">{authError}</div>}
           {authSuccess && <div className="alert success">{authSuccess}</div>}

@@ -1,8 +1,14 @@
 import re
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from app.auth import create_access_token, hash_password, sanitize_user
+from app.auth import (
+    create_access_token,
+    hash_password,
+    sanitize_user,
+    verify_access_token,
+    verify_password,
+)
 from app.db import get_supabase
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
@@ -82,3 +88,61 @@ def register_user(payload: RegisterRequest):
         "token_type": "bearer",
         "user": user,
     }
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=150, description="כתובת אימייל")
+    password: str = Field(..., min_length=1, max_length=100, description="סיסמה")
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+@router.post("/login")
+def login_user(payload: LoginRequest):
+    """התחברות למשתמש קיים ויצירת טוקן סשן (AB#73)."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(status_code=503, detail="חיבור Supabase אינו מוגדר.")
+
+    res = (
+        sb.table("users")
+        .select("*")
+        .eq("email", payload.email)
+        .limit(1)
+        .execute()
+    )
+    if not res.data or not verify_password(payload.password, res.data[0]["password_hash"]):
+        raise HTTPException(status_code=401, detail="אימייל או סיסמה שגויים.")
+
+    user = sanitize_user(res.data[0])
+    token = create_access_token(user["id"], user["email"], user["full_name"])
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+
+@router.get("/me")
+def get_current_user(authorization: str = Header(default="")):
+    """אימות טוקן סשן והחזרת פרטי המשתמש המחובר (AB#73)."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="חסר טוקן הזדהות.")
+
+    token = authorization.removeprefix("Bearer ").strip()
+    payload = verify_access_token(token)
+    if payload is None:
+        raise HTTPException(status_code=401, detail="טוקן לא תקין או פג תוקף.")
+
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(status_code=503, detail="חיבור Supabase אינו מוגדר.")
+
+    res = sb.table("users").select("*").eq("id", payload["sub"]).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=401, detail="משתמש לא נמצא.")
+
+    return {"user": sanitize_user(res.data[0])}
