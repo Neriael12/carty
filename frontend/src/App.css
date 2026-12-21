@@ -2,6 +2,41 @@
   box-sizing: border-box;
 }
 
+.ride-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.ride-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.ride-form input, .ride-form select, .ride-form textarea {
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: inherit;
+  background: white;
+}
+
+.ride-form .checkbox-label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.ride-form input[type='checkbox'] { width: auto; }
+.ride-form button, .ride-form .alert { grid-column: 1 / -1; }
+.ride-list { list-style: none; padding: 0; display: grid; gap: 1rem; }
+.ride-card { padding: 1rem; border: 1px solid #e2e8f0; border-radius: 8px; overflow-wrap: anywhere; }
+.ride-card h3 { margin-top: 0; }
+.ride-card p { margin: 0.4rem 0; }
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
@@ -140,6 +175,7 @@ body {
 
 .user-banner {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
@@ -147,6 +183,19 @@ body {
   border-radius: 10px;
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
+}
+
+.user-banner > div {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  justify-content: center;
 }
 
 .btn-secondary {
@@ -256,4 +305,27 @@ body {
 .checks-list .time {
   color: #64748b;
   font-size: 0.82rem;
+}
+
+/* AB#74 - Event creation */
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.s3 .container { max-width: 680px; }
+.s3 .hero h1 { letter-spacing: normal; font-size: 2rem; }
+.s3 fieldset {
+  border: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.s3 label { display: grid; gap: .45rem; font-weight: 600; min-width: 0; }
+.s3 input { width: 100%; min-width: 0; background: #f8fafc; color: #1a2433; }
+.s3 input:focus { outline: 2px solid #1677c5; }
+.s3-code { grid-column: 1 / -1; }
+.s3 small { font-weight: 400; color: #475569; }
+.s3 .btn { width: 100%; }
+.s3 .btn-secondary { margin-top: .65rem; }
+@media (max-width: 560px) {
+  .s3 fieldset { grid-template-columns: minmax(0, 1fr); }
 }
