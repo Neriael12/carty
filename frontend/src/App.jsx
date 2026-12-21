@@ -1,3 +1,5 @@
+import EventS4 from './pages/EventS4'
+import DriversListS6 from './pages/DriversListS6'
 
 import { useEffect, useState } from 'react'
 
@@ -37,6 +39,14 @@ export default function App() {
   const [searchError, setSearchError] = useState('')
   const [searching, setSearching] = useState(false)
 
+  //s4 and s6
+  const [currentScreen, setCurrentScreen] = useState('infra') // 'infra' | 'S4' | 'S6'
+  const [selectedEventId, setSelectedEventId] = useState('1')
+
+    function handleGoToDrivers(eventId) {
+      setSelectedEventId(eventId)
+      setCurrentScreen('S6')
+    }
   async function searchInfraChecks(e) {
     e.preventDefault()
 
@@ -253,6 +263,13 @@ export default function App() {
           אפליקציית קארפול חכמה לאירועים — חיבור מאובטח ונוח בין נהגים לטרמפיסטים
         </p>
         <div className="hero-actions">
+            <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setCurrentScreen(currentScreen === 'infra' ? 'S4' : 'infra')}
+                    >
+                      {currentScreen === 'infra' ? 'מעבר למסך אירוע (S4)' : 'חזרה לבדיקת תשתית'}
+                    </button>
           <button className="btn btn-primary" onClick={loadStatusAndChecks}>
             רענן סטטוס מערכת
           </button>
@@ -260,6 +277,22 @@ export default function App() {
       </header>
 
       <main className="container">
+                              {currentScreen === 'S4' && (
+                      <EventS4 eventId={selectedEventId} onSelectPassenger={handleGoToDrivers} />
+                    )}
+
+                    {currentScreen === 'S6' && (
+                      <DriversListS6
+                        eventId={selectedEventId}
+                        onBack={() => setCurrentScreen('S4')}
+                      />
+                    )}
+
+                    {currentScreen === 'infra' && (
+                      <>
+                        {/* כאן נשאר כל התוכן הקיים של שתי ה-<section className="card"> שלך */}
+                      </>
+                    )}
         {/* S1: התחברות והרשמה לחשבון (AB#72, AB#73) */}
         <section className="card">
           <h2>כניסה והצטרפות ל-CARTY (מסך S1)</h2>
