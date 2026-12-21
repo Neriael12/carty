@@ -1,7 +1,14 @@
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
+import PublishRideS5 from './pages/PublishRideS5'
 
 import { useEffect, useState } from 'react'
+
+function eventIdFromLink() {
+  const pathId = window.location.pathname.match(/^\/events?\/([0-9a-f-]{36})\/?$/i)?.[1]
+  const id = pathId || new URLSearchParams(window.location.search).get('event_id') || ''
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : ''
+}
 
 export default function App() {
   // S1 Auth state (AB#72, AB#73)
@@ -39,14 +46,19 @@ export default function App() {
   const [searchError, setSearchError] = useState('')
   const [searching, setSearching] = useState(false)
 
-  //s4 and s6
-  const [currentScreen, setCurrentScreen] = useState('infra') // 'infra' | 'S4' | 'S6'
-  const [selectedEventId, setSelectedEventId] = useState('1')
+  // Keep the invitation's event when switching between driver and passenger flows.
+  const [currentScreen, setCurrentScreen] = useState(() => eventIdFromLink() ? 'S4' : 'infra')
+  const [selectedEventId, setSelectedEventId] = useState(eventIdFromLink)
 
-    function handleGoToDrivers(eventId) {
-      setSelectedEventId(eventId)
-      setCurrentScreen('S6')
-    }
+  function handleGoToPublishRide(eventId) {
+    setSelectedEventId(eventId)
+    setCurrentScreen('S5')
+  }
+
+  function handleGoToDrivers(eventId) {
+    setSelectedEventId(eventId)
+    setCurrentScreen('S6')
+  }
   async function searchInfraChecks(e) {
     e.preventDefault()
 
@@ -263,39 +275,44 @@ export default function App() {
           אפליקציית קארפול חכמה לאירועים — חיבור מאובטח ונוח בין נהגים לטרמפיסטים
         </p>
         <div className="hero-actions">
-            <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => setCurrentScreen(currentScreen === 'infra' ? 'S4' : 'infra')}
-                    >
-                      {currentScreen === 'infra' ? 'מעבר למסך אירוע (S4)' : 'חזרה לבדיקת תשתית'}
-                    </button>
-          <button className="btn btn-primary" onClick={loadStatusAndChecks}>
-            רענן סטטוס מערכת
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setCurrentScreen(currentScreen === 'infra' ? 'S4' : 'infra')}
+          >
+            {currentScreen === 'infra' ? 'מעבר לאירוע' : 'חזרה למסך הראשי'}
           </button>
+          {currentScreen === 'infra' && (
+            <button className="btn btn-primary" onClick={loadStatusAndChecks}>
+              רענן סטטוס מערכת
+            </button>
+          )}
         </div>
       </header>
 
       <main className="container">
-                              {currentScreen === 'S4' && (
-                      <EventS4 eventId={selectedEventId} onSelectPassenger={handleGoToDrivers} />
-                    )}
-
-                    {currentScreen === 'S6' && (
-                      <DriversListS6
-                        eventId={selectedEventId}
-                        onBack={() => setCurrentScreen('S4')}
-                      />
-                    )}
-
-                    {currentScreen === 'infra' && (
-                      <>
-                        {/* כאן נשאר כל התוכן הקיים של שתי ה-<section className="card"> שלך */}
-                      </>
-                    )}
+        {currentScreen === 'S4' && (
+          <EventS4
+            eventId={selectedEventId}
+            currentUser={currentUser}
+            onSelectPassenger={handleGoToDrivers}
+            onSelectDriver={handleGoToPublishRide}
+          />
+        )}
+        {currentScreen === 'S5' && (
+          <PublishRideS5
+            key={`${selectedEventId}:${currentUser?.id || ''}`}
+            eventId={selectedEventId}
+            currentUser={currentUser}
+            onBack={() => setCurrentScreen('S4')}
+          />
+        )}
+        {currentScreen === 'S6' && (
+          <DriversListS6 eventId={selectedEventId} onBack={() => setCurrentScreen('S4')} />
+        )}
         {/* S1: התחברות והרשמה לחשבון (AB#72, AB#73) */}
         <section className="card">
-          <h2>כניסה והצטרפות ל-CARTY (מסך S1)</h2>
+          <h2>כניסה והצטרפות ל-CARTY</h2>
           {currentUser ? (
             <div className="user-banner">
               <div>
@@ -407,6 +424,7 @@ export default function App() {
           {authSuccess && <div className="alert success">{authSuccess}</div>}
         </section>
 
+        {currentScreen === 'infra' && <>
         <section className="card">
           <h2>סטטוס תשתית (Frontend ↔ Backend ↔ Supabase)</h2>
           <div className="status-grid">
@@ -567,6 +585,7 @@ export default function App() {
             </div>
           )}
         </section>
+        </>}
       </main>
     </div>
   )
