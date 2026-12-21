@@ -1,3 +1,4 @@
+import CreateEventS3 from './pages/CreateEventS3'
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
 import PublishRideS5 from './pages/PublishRideS5'
@@ -266,6 +267,22 @@ export default function App() {
     }
   }, [])
 
+  if (currentScreen === 'S3' && currentUser) {
+    return (
+      <CreateEventS3
+        organizer={currentUser.full_name}
+        onBack={() => setCurrentScreen('infra')}
+        onCreated={setSelectedEventId}
+        onExpired={() => {
+          handleLogout()
+          setCurrentScreen('infra')
+          setAuthMode('login')
+          setAuthError('יש להתחבר מחדש כדי ליצור אירוע.')
+        }}
+      />
+    )
+  }
+
   return (
     <div className="page">
       <header className="hero">
@@ -275,12 +292,21 @@ export default function App() {
           אפליקציית קארפול חכמה לאירועים — חיבור מאובטח ונוח בין נהגים לטרמפיסטים
         </p>
         <div className="hero-actions">
+          {currentUser && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => setCurrentScreen('S3')}
+            >
+              יצירת אירוע חדש
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => setCurrentScreen(currentScreen === 'infra' ? 'S4' : 'infra')}
           >
-            {currentScreen === 'infra' ? 'מעבר לאירוע' : 'חזרה למסך הראשי'}
+            {currentScreen === 'infra' ? 'מעבר למסך אירוע (S4)' : 'חזרה למסך הראשי'}
           </button>
           {currentScreen === 'infra' && (
             <button className="btn btn-primary" onClick={loadStatusAndChecks}>

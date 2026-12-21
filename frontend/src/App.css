@@ -306,3 +306,26 @@ body {
   color: #64748b;
   font-size: 0.82rem;
 }
+
+/* AB#74 - Event creation */
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.s3 .container { max-width: 680px; }
+.s3 .hero h1 { letter-spacing: normal; font-size: 2rem; }
+.s3 fieldset {
+  border: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.s3 label { display: grid; gap: .45rem; font-weight: 600; min-width: 0; }
+.s3 input { width: 100%; min-width: 0; background: #f8fafc; color: #1a2433; }
+.s3 input:focus { outline: 2px solid #1677c5; }
+.s3-code { grid-column: 1 / -1; }
+.s3 small { font-weight: 400; color: #475569; }
+.s3 .btn { width: 100%; }
+.s3 .btn-secondary { margin-top: .65rem; }
+@media (max-width: 560px) {
+  .s3 fieldset { grid-template-columns: minmax(0, 1fr); }
+}
