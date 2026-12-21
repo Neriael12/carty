@@ -1,3 +1,4 @@
+import CreateEventS3 from './pages/CreateEventS3'
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
 
@@ -39,8 +40,8 @@ export default function App() {
   const [searchError, setSearchError] = useState('')
   const [searching, setSearching] = useState(false)
 
-  //s4 and s6
-  const [currentScreen, setCurrentScreen] = useState('infra') // 'infra' | 'S4' | 'S6'
+  // Screen navigation
+  const [currentScreen, setCurrentScreen] = useState('infra') // 'infra' | 'S3' | 'S4' | 'S6'
   const [selectedEventId, setSelectedEventId] = useState('1')
 
     function handleGoToDrivers(eventId) {
@@ -254,6 +255,22 @@ export default function App() {
     }
   }, [])
 
+  if (currentScreen === 'S3' && currentUser) {
+    return (
+      <CreateEventS3
+        organizer={currentUser.full_name}
+        onBack={() => setCurrentScreen('infra')}
+        onCreated={setSelectedEventId}
+        onExpired={() => {
+          handleLogout()
+          setCurrentScreen('infra')
+          setAuthMode('login')
+          setAuthError('יש להתחבר מחדש כדי ליצור אירוע.')
+        }}
+      />
+    )
+  }
+
   return (
     <div className="page">
       <header className="hero">
@@ -263,6 +280,12 @@ export default function App() {
           אפליקציית קארפול חכמה לאירועים — חיבור מאובטח ונוח בין נהגים לטרמפיסטים
         </p>
         <div className="hero-actions">
+          {currentUser && (
+            <button className="btn btn-primary" type="button"
+              onClick={() => setCurrentScreen('S3')}>
+              יצירת אירוע חדש
+            </button>
+          )}
             <button
                       type="button"
                       className="btn btn-primary"
