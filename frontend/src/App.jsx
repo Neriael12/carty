@@ -1,5 +1,6 @@
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
+import InfraStats from './InfraStats'
 
 import { useEffect, useState } from 'react'
 
@@ -504,6 +505,8 @@ export default function App() {
             )}
           </div>
         </section>
+
+        <InfraStats configured={health?.supabase_configured} />
 
         {/* E2E - אייל מרסיאנו */}
         <section className="card">

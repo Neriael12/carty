@@ -105,6 +105,35 @@ def get_infra_checks_count():
 # E2E - אייל מרסיאנו - חיפוש רשומות לפי שם חבר צוות
 # ==============================================================================
 
+@app.get("/api/infra-checks/stats")
+def get_infra_checks_stats(
+    member_name: str = Query(..., min_length=1, max_length=100),
+):
+    """בדיקת E2E של מאיר: סטטיסטיקת בדיקות כללית ולפי חבר צוות."""
+    member_name = member_name.strip()
+    if not member_name:
+        raise HTTPException(status_code=400, detail="יש להזין שם חבר צוות.")
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(status_code=503, detail="חיבור Supabase אינו מוגדר.")
+    try:
+        total = sb.table("infra_checks").select("id", count="exact").limit(1).execute()
+        member = (
+            sb.table("infra_checks")
+            .select("id", count="exact")
+            .eq("member_name", member_name)
+            .limit(1)
+            .execute()
+        )
+        return {
+            "total_count": total.count,
+            "member_count": member.count,
+            "member_name": member_name,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="שגיאה בטעינת סטטיסטיקת הבדיקות.") from exc
+
+
 @app.get("/api/infra-checks/search")
 def search_infra_checks(
     name: str = Query(..., min_length=1, max_length=100)
