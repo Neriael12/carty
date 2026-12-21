@@ -1,3 +1,5 @@
+import re
+from hmac import compare_digest
 from datetime import date, time
 from secrets import token_urlsafe
 
@@ -9,6 +11,45 @@ from app.routers.auth import get_current_user
 
 
 router = APIRouter(prefix="/api/events", tags=["Events"])
+
+
+# AB#76 - Accept public invitation slugs and legacy event UUIDs.
+class EventJoin(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    invitation: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+    access_code: str = Field(min_length=1)
+
+
+@router.post("/join")
+def join_event(payload: EventJoin):
+    """Validate an invitation without exposing the stored code."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(503, "חיבור Supabase אינו מוגדר.")
+
+    key = payload.invitation
+    column = "id" if re.fullmatch(
+        r"[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}", key
+    ) else "share_slug"
+    try:
+        result = (
+            sb.table("events")
+            .select("id,title,location,event_date,start_time,end_time,access_code")
+            .eq(column, key)
+            .eq("status", "active")
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(503, "לא ניתן לאמת את הקוד כרגע. נסו שוב.") from exc
+
+    event = result.data[0] if result.data else None
+    if not event or not compare_digest(
+        event["access_code"].encode(), payload.access_code.encode()
+    ):
+        raise HTTPException(403, "הקישור או קוד הכניסה אינם תקינים, או שהאירוע אינו פעיל.")
+
+    return {"event": {k: v for k, v in event.items() if k != "access_code"}}
 
 
 # AB#74 - Request model for creating a new event

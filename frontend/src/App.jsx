@@ -1,3 +1,4 @@
+import EventCodeGate from './pages/EventCodeGate'
 import CreateEventS3 from './pages/CreateEventS3'
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
@@ -6,10 +7,9 @@ import PublishRideS5 from './pages/PublishRideS5'
 
 import { useEffect, useState } from 'react'
 
-function eventIdFromLink() {
-  const pathId = window.location.pathname.match(/^\/events?\/([0-9a-f-]{36})\/?$/i)?.[1]
-  const id = pathId || new URLSearchParams(window.location.search).get('event_id') || ''
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : ''
+function invitationFromLink() {
+  const path = window.location.pathname.match(/^\/events?\/([a-zA-Z0-9_-]{1,128})\/?$/)
+  return path?.[1] || new URLSearchParams(window.location.search).get('event_id') || ''
 }
 
 export default function App() {
@@ -49,8 +49,9 @@ export default function App() {
   const [searching, setSearching] = useState(false)
 
   // Keep the invitation's event when switching between driver and passenger flows.
-  const [currentScreen, setCurrentScreen] = useState(() => eventIdFromLink() ? 'S4' : 'infra')
-  const [selectedEventId, setSelectedEventId] = useState(eventIdFromLink)
+  const [invitation, setInvitation] = useState(invitationFromLink)
+  const [currentScreen, setCurrentScreen] = useState(() => invitation ? 'S4' : 'infra')
+  const [selectedEventId, setSelectedEventId] = useState('')
 
   function handleGoToPublishRide(eventId) {
     setSelectedEventId(eventId)
@@ -239,6 +240,8 @@ export default function App() {
   }
 
   function handleLogout() {
+    setSelectedEventId('')
+    setCurrentScreen(invitation ? 'S4' : 'infra')
     localStorage.removeItem('carty_token')
     localStorage.removeItem('carty_user')
     setCurrentUser(null)
@@ -273,7 +276,11 @@ export default function App() {
       <CreateEventS3
         organizer={currentUser.full_name}
         onBack={() => setCurrentScreen('infra')}
-        onCreated={setSelectedEventId}
+        onCreated={id => {
+          setInvitation('')
+          window.history.replaceState(null, '', '/')
+          setSelectedEventId(id)
+        }}
         onExpired={() => {
           handleLogout()
           setCurrentScreen('infra')
@@ -318,7 +325,11 @@ export default function App() {
       </header>
 
       <main className="container">
-        {currentScreen === 'S4' && (
+        {currentScreen === 'S4' && invitation && !selectedEventId && (
+          <EventCodeGate invitation={invitation}
+            onJoined={event => setSelectedEventId(event.id)} />
+        )}
+        {currentScreen === 'S4' && (!invitation || selectedEventId) && (
           <EventS4
             eventId={selectedEventId}
             currentUser={currentUser}
