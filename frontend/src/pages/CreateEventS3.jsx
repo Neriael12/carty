@@ -1,4 +1,41 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+
+// AB#75 - Share only the public event slug, never the access code.
+function EventShare({ slug }) {
+  const linkField = useRef(null)
+  const [message, setMessage] = useState('')
+  if (!slug) {
+    return <p role="alert">האירוע נשמר, אך לא התקבל מזהה לשיתוף.</p>
+  }
+
+  const link = new URL('/event/' + encodeURIComponent(slug), window.location.origin).href
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setMessage('הקישור הועתק בהצלחה')
+    } catch {
+      linkField.current?.select()
+      setMessage('ההעתקה האוטומטית לא הצליחה. אפשר להעתיק את הקישור ידנית.')
+    }
+  }
+
+  return (
+    <section aria-label="שיתוף האירוע">
+      <h2>שיתוף האירוע</h2>
+      <p className="hint">שלחו למוזמנים את הקישור ואת קוד הכניסה בנפרד.</p>
+      <div className="auth-form">
+        <input ref={linkField} aria-label="קישור לאירוע" dir="ltr"
+          value={link} readOnly onFocus={e => e.target.select()}
+          style={{ width: '100%', minWidth: 0 }} />
+        <button type="button" className="btn btn-primary" onClick={copyLink}>
+          העתק קישור
+        </button>
+      </div>
+      <div role="status" style={{ marginTop: '0.6rem' }}>{message}</div>
+    </section>
+  )
+}
 
 // AB#74 - Create an event for the signed-in organizer.
 export default function CreateEventS3({ organizer, onBack, onCreated, onExpired }) {
@@ -56,9 +93,12 @@ export default function CreateEventS3({ organizer, onBack, onCreated, onExpired 
       <main className="container">
         <section className="card">
           {created ? (
-            <div role="status" className="alert success">
-              האירוע ״{created.title}״ נוצר בהצלחה
-            </div>
+            <>
+              <div role="status" className="alert success">
+                האירוע ״{created.title}״ נוצר בהצלחה
+              </div>
+              <EventShare slug={created.share_slug} />
+            </>
           ) : (
             <form onSubmit={submit}>
               <h2>פרטי האירוע</h2>
