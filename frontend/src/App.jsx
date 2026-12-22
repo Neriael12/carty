@@ -346,7 +346,12 @@ export default function App() {
           />
         )}
         {currentScreen === 'S6' && (
-          <DriversListS6 eventId={selectedEventId} onBack={() => setCurrentScreen('S4')} />
+          <DriversListS6
+            eventId={selectedEventId}
+            passengerId={currentUser?.id || ''}
+            token={localStorage.getItem('carty_token') || ''}
+            onBack={() => setCurrentScreen('S4')}
+          />
         )}
         {/* S1: התחברות והרשמה לחשבון (AB#72, AB#73) */}
         <section className="card">

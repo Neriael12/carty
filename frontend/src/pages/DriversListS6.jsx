@@ -22,7 +22,11 @@ export default function DriversListS6({ eventId, onBack, passengerId = '', token
       setLoadError('')
       try {
         const headers = {}
-        const authToken = token || localStorage.getItem('token') || localStorage.getItem('access_token')
+        const authToken =
+          token ||
+          localStorage.getItem('carty_token') ||
+          localStorage.getItem('token') ||
+          localStorage.getItem('access_token')
         if (authToken) {
           headers.Authorization = `Bearer ${authToken}`
         }
@@ -68,13 +72,21 @@ export default function DriversListS6({ eventId, onBack, passengerId = '', token
     setActionError('')
 
     try {
+      let effectivePassengerId = passengerId
+      if (!effectivePassengerId) {
+        try {
+          effectivePassengerId = JSON.parse(localStorage.getItem('carty_user') || 'null')?.id || ''
+        } catch {
+          effectivePassengerId = ''
+        }
+      }
       const res = await fetch('/api/ride-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ride_id: ride.id,
           event_id: eventId,
-          passenger_id: passengerId,
+          passenger_id: effectivePassengerId,
           direction: ride.direction || 'outbound',
           seats_requested: 1,
         }),
