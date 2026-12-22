@@ -1,67 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
-export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
-  const [rides, setRides] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState('')
-
-  const [selectedRideId, setSelectedRideId] = useState('')
+export default function DriversListS6({ eventId, onBack, rideId = '', passengerId = '' }) {
   const [submitting, setSubmitting] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
 
-  useEffect(() => {
-    if (!eventId) return
-
-    let cancelled = false
-
-    async function fetchRides() {
-      setLoading(true)
-      setLoadError('')
-      setRides([])
-      setSelectedRideId('')
-
-      const token =
-        localStorage.getItem('token') ||
-        localStorage.getItem('access_token') ||
-        ''
-
-      try {
-        const res = await fetch(`/api/events/${eventId}/rides`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-
-        const data = await res.json().catch(() => ({}))
-
-        if (!res.ok) {
-          if (res.status === 401) {
-            throw new Error('נדרשת התחברות כדי לצפות ברשימת הנהגים הזמינים.')
-          }
-          throw new Error(data.detail || `שגיאה בטעינת הנהגים (${res.status})`)
-        }
-
-        if (!cancelled) {
-          setRides(Array.isArray(data.items) ? data.items : [])
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(err.message || 'שגיאה בטעינת הנהגים')
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
-    }
-
-    fetchRides()
-    return () => {
-      cancelled = true
-    }
-  }, [eventId])
-
-  async function handleSendRideRequest(rideIdToRequest) {
-    if (!rideIdToRequest) return
+  async function handleSendRideRequest() {
     setSubmitting(true)
     setSuccessMsg('')
     setErrorMsg('')
@@ -71,7 +15,7 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ride_id: rideIdToRequest,
+          ride_id: rideId,
           event_id: eventId,
           passenger_id: passengerId,
           direction: 'outbound',
@@ -79,7 +23,7 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         }),
       })
 
-      const data = await res.json().catch(() => ({}))
+      const data = await res.json()
       if (!res.ok) {
         setErrorMsg(data.detail || `שגיאה בשליחת הבקשה (${res.status})`)
         return
@@ -100,50 +44,12 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         נטען עבור אירוע: <code>{eventId}</code>
       </p>
 
-      {loading && <p style={{ marginTop: '16px' }}>טוען נהגים זמינים...</p>}
-
-      {loadError && (
-        <div className="alert" style={{ marginTop: '16px' }}>
-          {loadError}
-        </div>
-      )}
-
-      {!loading && !loadError && rides.length === 0 && (
-        <div className="status-box" style={{ marginTop: '16px' }}>
-          לא נמצאו נהגים זמינים לאירוע זה כרגע.
-        </div>
-      )}
-
-      {!loading && !loadError && rides.length > 0 && (
-        <div style={{ display: 'grid', gap: '12px', marginTop: '16px' }}>
-          {rides.map((ride) => {
-            const isSelected = selectedRideId === ride.id
-            return (
-              <div
-                key={ride.id}
-                onClick={() => setSelectedRideId(ride.id)}
-                style={{
-                  border: isSelected ? '2px solid #0b5ed7' : '1px solid #d0d7de',
-                  borderRadius: '8px',
-                  padding: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                <div><strong>נקודת מוצא:</strong> {ride.origin || ride.origin_address || '—'}</div>
-                <div><strong>שעת יציאה:</strong> {ride.departure_time || '—'}</div>
-                <div><strong>מקומות פנויים:</strong> {ride.available_seats ?? ride.seats_available ?? '—'}</div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
       <div style={{ display: 'flex', gap: '12px', marginTop: '16px', flexWrap: 'wrap' }}>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => handleSendRideRequest(selectedRideId)}
-          disabled={submitting || !selectedRideId || !passengerId}
+          onClick={handleSendRideRequest}
+          disabled={submitting || !rideId || !passengerId}
         >
           {submitting ? 'שולח בקשה...' : 'שלח בקשת הצטרפות'}
         </button>
