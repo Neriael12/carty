@@ -51,15 +51,17 @@ export default function App() {
   // Keep the invitation's event when switching between driver and passenger flows.
   const [invitation, setInvitation] = useState(invitationFromLink)
   const [currentScreen, setCurrentScreen] = useState(() => invitation ? 'S4' : 'infra')
-  const [selectedEventId, setSelectedEventId] = useState('')
+  // AB#77 - Keep the verified event when returning from S5 or S6.
+  const [selectedEvent, setSelectedEvent] = useState(null)
+  const selectedEventId = selectedEvent?.id || ''
 
   function handleGoToPublishRide(eventId) {
-    setSelectedEventId(eventId)
+    if (!eventId || eventId !== selectedEventId) return
     setCurrentScreen('S5')
   }
 
   function handleGoToDrivers(eventId) {
-    setSelectedEventId(eventId)
+    if (!eventId || eventId !== selectedEventId) return
     setCurrentScreen('S6')
   }
   async function searchInfraChecks(e) {
@@ -240,7 +242,7 @@ export default function App() {
   }
 
   function handleLogout() {
-    setSelectedEventId('')
+    setSelectedEvent(null)
     setCurrentScreen(invitation ? 'S4' : 'infra')
     localStorage.removeItem('carty_token')
     localStorage.removeItem('carty_user')
@@ -279,7 +281,7 @@ export default function App() {
         onCreated={id => {
           setInvitation('')
           window.history.replaceState(null, '', '/')
-          setSelectedEventId(id)
+          setSelectedEvent({ id })
         }}
         onExpired={() => {
           handleLogout()
@@ -327,10 +329,11 @@ export default function App() {
       <main className="container">
         {currentScreen === 'S4' && invitation && !selectedEventId && (
           <EventCodeGate invitation={invitation}
-            onJoined={event => setSelectedEventId(event.id)} />
+            onJoined={setSelectedEvent} />
         )}
         {currentScreen === 'S4' && (!invitation || selectedEventId) && (
           <EventS4
+            details={selectedEvent}
             eventId={selectedEventId}
             currentUser={currentUser}
             onSelectPassenger={handleGoToDrivers}
