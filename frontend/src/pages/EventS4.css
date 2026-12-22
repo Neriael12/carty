@@ -1,0 +1,20 @@
+.event-s4 { overflow-wrap: anywhere; }
+.event-s4 dl, .event-s4 .role-actions {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.event-s4 dl {
+  grid-template-columns: 2fr 1fr 1fr;
+  background: #f1f7fd;
+  border-radius: 10px;
+  padding: 1rem;
+}
+.event-s4 dt { font-size: 0.9rem; color: #475569; }
+.event-s4 dd { margin: 0.3rem 0 0; text-align: right; font-weight: 600; }
+.event-s4 h3 { font-size: 1rem; margin: 1.5rem 0 0.8rem; }
+.event-s4 .btn { padding-block: 0.9rem; }
+.event-s4 .btn:focus-visible { outline: 3px solid #1677c5; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .event-s4 dl, .event-s4 .role-actions { grid-template-columns: minmax(0, 1fr); }
+}
