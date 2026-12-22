@@ -1,6 +1,3 @@
-from typing import Literal, Optional
-from uuid import UUID
-
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -9,6 +6,7 @@ from app.db import get_supabase, is_supabase_configured
 from app.routers.auth import router as auth_router
 from app.routers.rides import router as rides_router
 from app.routers.events import router as events_router
+from app.routers.ride_requests import router as ride_requests_router
 
 app = FastAPI(
     title="CARTY API",
@@ -27,6 +25,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(rides_router)
 app.include_router(events_router)
+app.include_router(ride_requests_router)
 
 
 class InfraCheckCreate(BaseModel):
@@ -181,54 +180,3 @@ def search_infra_checks(
 # מקום לבדיקות E2E נוספות של חברי הצוות (שלב ג1):
 # כל חבר צוות פותח Branch נפרד ומוסיף כאן Endpoint + קריאה ממסך הפתיחה ב-Frontend
 # ==============================================================================
-
-
-# ==============================================================================
-# AB#83 - שליחת בקשת הצטרפות לטרמפ (שמירה בסטטוס pending)
-# ==============================================================================
-
-class RideRequestCreate(BaseModel):
-    ride_id: UUID
-    event_id: UUID
-    passenger_id: UUID
-    direction: Literal["outbound", "return", "both"] = "outbound"
-    seats_requested: int = Field(default=1, ge=1)
-    note: Optional[str] = Field(default=None, max_length=500)
-
-
-@app.post("/api/ride-requests", status_code=201)
-def create_ride_request(payload: RideRequestCreate):
-    """שמירת בקשת הצטרפות לנסיעה בטבלת ride_requests בסטטוס pending."""
-    sb = get_supabase()
-    if sb is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
-        )
-
-    try:
-        response = (
-            sb.table("ride_requests")
-            .insert({
-                "ride_id": str(payload.ride_id),
-                "event_id": str(payload.event_id),
-                "passenger_id": str(payload.passenger_id),
-                "direction": payload.direction,
-                "seats_requested": payload.seats_requested,
-                "note": payload.note.strip() if payload.note else None,
-                "status": "pending",
-            })
-            .execute()
-        )
-        return {"created": response.data[0] if response.data else None}
-    except Exception as exc:
-        error_text = str(exc).lower()
-        if "duplicate key" in error_text or "23505" in error_text:
-            raise HTTPException(
-                status_code=409,
-                detail="כבר נשלחה בקשת הצטרפות לנסיעה הזו.",
-            )
-        raise HTTPException(
-            status_code=500,
-            detail=f"שגיאה בשליחת בקשת ההצטרפות ל-Supabase: {exc}",
-        )

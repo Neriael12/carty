@@ -1,102 +1,93 @@
 import { useEffect, useState } from 'react'
+import { apiRequest } from '../api'
+import {
+  directionLabels,
+  getDefaultRequestDirection,
+  getRequestDirections,
+} from '../rideDirections'
 
 export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
   const [rides, setRides] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(eventId))
   const [loadError, setLoadError] = useState('')
-
   const [selectedRideId, setSelectedRideId] = useState('')
+  const [requestDirection, setRequestDirection] = useState('')
+  const [requestedRideIds, setRequestedRideIds] = useState([])
   const [submitting, setSubmitting] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
-  const effectivePassengerId = (() => {
-      if (passengerId) return passengerId
-      try {
-        const user = JSON.parse(localStorage.getItem('carty_user') || '{}')
-        return user.id || ''
-      } catch {
-        return ''
-      }
-  })()
+
+  const selectedRide = rides.find((ride) => ride.id === selectedRideId)
+  const availableDirections = selectedRide
+    ? getRequestDirections(selectedRide)
+    : []
+
   useEffect(() => {
-    if (!eventId) return
-
     let cancelled = false
-
-    async function fetchRides() {
-      setLoading(true)
-      setLoadError('')
-      setRides([])
-      setSelectedRideId('')
-
-      const token =
-        localStorage.getItem('carty_token') ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('access_token') ||
-        ''
-
-      try {
-        const res = await fetch(`/api/events/${eventId}/rides`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-
-        const data = await res.json().catch(() => ({}))
-
-        if (!res.ok) {
-          if (res.status === 401) {
-            throw new Error('נדרשת התחברות כדי לצפות ברשימת הנהגים הזמינים.')
-          }
-          throw new Error(data.detail || `שגיאה בטעינת הנהגים (${res.status})`)
-        }
-
-        if (!cancelled) {
-          setRides(Array.isArray(data.items) ? data.items : [])
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(err.message || 'שגיאה בטעינת הנהגים')
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
+    setRides([])
+    setSelectedRideId('')
+    setRequestDirection('')
+    setRequestedRideIds([])
+    setSuccessMsg('')
+    setErrorMsg('')
+    setLoadError('')
+    setLoading(Boolean(eventId))
+    if (!eventId) {
+      setLoadError('יש לפתוח את קישור האירוע כדי לצפות בנסיעות.')
+      return
     }
-
-    fetchRides()
+    apiRequest(`/api/events/${encodeURIComponent(eventId)}/rides`)
+      .then((data) => {
+        if (!cancelled) setRides(Array.isArray(data.items) ? data.items : [])
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
     return () => {
       cancelled = true
     }
   }, [eventId])
 
-  async function handleSendRideRequest(rideIdToRequest) {
-    if (!rideIdToRequest) return
+  function chooseRide(ride) {
+    setSelectedRideId(ride.id)
+    setRequestDirection(getDefaultRequestDirection(ride))
+    setSuccessMsg('')
+    setErrorMsg('')
+  }
+
+  async function handleSendRideRequest(event) {
+    event.preventDefault()
+    if (
+      submitting ||
+      !selectedRide ||
+      !passengerId ||
+      !availableDirections.includes(requestDirection)
+    )
+      return
     setSubmitting(true)
     setSuccessMsg('')
     setErrorMsg('')
-
     try {
-      const res = await fetch('/api/ride-requests', {
+      const data = await apiRequest('/api/ride-requests', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ride_id: rideIdToRequest,
+          ride_id: selectedRide.id,
           event_id: eventId,
-          passenger_id: effectivePassengerId,
-          direction: 'outbound',
+          passenger_id: passengerId,
+          direction: requestDirection,
           seats_requested: 1,
         }),
       })
-
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setErrorMsg(data.detail || `שגיאה בשליחת הבקשה (${res.status})`)
-        return
-      }
-
-      setSuccessMsg('בקשת ההצטרפות נשלחה בהצלחה וממתינה לאישור הנהג (pending).')
+      if (!data.created?.id) throw new Error('לא התקבל אישור לשמירת הבקשה.')
+      setRequestedRideIds((ids) => [...ids, selectedRide.id])
+      setSuccessMsg(
+        `בקשת הצטרפות ל${directionLabels[requestDirection]} נשלחה וממתינה לאישור הנהג.`,
+      )
     } catch (err) {
-      setErrorMsg(`שגיאה בחיבור לשרת: ${err.message}`)
+      setErrorMsg(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -104,70 +95,127 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
 
   return (
     <section className="card">
-      <h2>רשימת נהגים זמינים (S6)</h2>
+      <h2>רשימת נהגים זמינים</h2>
       <p className="hint">
-        נטען עבור אירוע: <code>{eventId}</code>
+        בחרו נסיעה ואת הכיוון שאליו תרצו להצטרף. פרטי קשר נחשפים לאחר אישור
+        הנהג.
       </p>
-
-      {loading && <p style={{ marginTop: '16px' }}>טוען נהגים זמינים...</p>}
-
+      {loading && <p role="status">טוען נהגים זמינים...</p>}
       {loadError && (
-        <div className="alert" style={{ marginTop: '16px' }}>
+        <div className="alert" role="alert">
           {loadError}
         </div>
       )}
-
       {!loading && !loadError && rides.length === 0 && (
-        <div className="status-box" style={{ marginTop: '16px' }}>
-          לא נמצאו נהגים זמינים לאירוע זה כרגע.
-        </div>
+        <p>עדיין לא פורסמו נסיעות לאירוע הזה.</p>
       )}
-
-      {!loading && !loadError && rides.length > 0 && (
-        <div style={{ display: 'grid', gap: '12px', marginTop: '16px' }}>
-          {rides.map((ride) => {
-            const isSelected = selectedRideId === ride.id
-            return (
-              <div
-                key={ride.id}
-                onClick={() => setSelectedRideId(ride.id)}
-                style={{
-                  border: isSelected ? '2px solid #0b5ed7' : '1px solid #d0d7de',
-                  borderRadius: '8px',
-                  padding: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                <div><strong>נקודת מוצא:</strong> {ride.origin || ride.origin_address || '—'}</div>
-                <div><strong>שעת יציאה:</strong> {ride.departure_time ? String(ride.departure_time).slice(0, 5) : '—'}</div>
-                <div><strong>מקומות פנויים:</strong> {ride.seats_outbound ?? '—'}</div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: '12px', marginTop: '16px', flexWrap: 'wrap' }}>
+      <ul className="ride-list">
+        {rides.map((ride) => {
+          const isOwnRide = ride.driver_id === passengerId
+          const hasSeats = getRequestDirections(ride).length > 0
+          return (
+            <li
+              className="ride-card"
+              key={ride.id}
+              style={{
+                borderColor: selectedRideId === ride.id ? '#0b5ed7' : undefined,
+              }}
+            >
+              <h3>
+                {ride.origin} · {directionLabels[ride.direction]}
+              </h3>
+              {ride.direction !== 'return' && (
+                <p>שעת יציאה בהלוך: {ride.departure_time?.slice(0, 5)}</p>
+              )}
+              {ride.direction !== 'outbound' && (
+                <p>
+                  שעת חזרה:{' '}
+                  {(ride.direction === 'both'
+                    ? ride.return_time
+                    : ride.departure_time
+                  )?.slice(0, 5)}
+                </p>
+              )}
+              {ride.direction !== 'return' && (
+                <p>מקומות פנויים בהלוך: {ride.seats_outbound}</p>
+              )}
+              {ride.direction !== 'outbound' && (
+                <p>מקומות פנויים בחזור: {ride.seats_return}</p>
+              )}
+              {ride.pickup_notes && <p>נקודות איסוף: {ride.pickup_notes}</p>}
+              <label>
+                <input
+                  type="radio"
+                  name="selected-ride"
+                  aria-label={`בחר נסיעה מ${ride.origin}`}
+                  checked={selectedRideId === ride.id}
+                  disabled={submitting || isOwnRide || !hasSeats}
+                  onChange={() => chooseRide(ride)}
+                />
+                {isOwnRide
+                  ? 'זו הנסיעה שלך'
+                  : !hasSeats
+                    ? 'אין מקומות פנויים'
+                    : 'בחרו בנסיעה זו'}
+              </label>
+              {requestedRideIds.includes(ride.id) && (
+                <p>נשלחה בקשה הממתינה לאישור.</p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <form className="passenger-request-form" onSubmit={handleSendRideRequest}>
+        {selectedRide && availableDirections.length > 0 && (
+          <label className="passenger-request-direction">
+            כיוון הבקשה
+            <select
+              aria-label="כיוון הבקשה"
+              value={requestDirection}
+              disabled={submitting || requestedRideIds.includes(selectedRideId)}
+              onChange={(event) => {
+                setRequestDirection(event.target.value)
+                setSuccessMsg('')
+                setErrorMsg('')
+              }}
+            >
+              {availableDirections.map((direction) => (
+                <option key={direction} value={direction}>
+                  {directionLabels[direction]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
-          type="button"
+          type="submit"
           className="btn btn-primary"
-          onClick={() => handleSendRideRequest(selectedRideId)}
-          disabled={submitting || !selectedRideId || !effectivePassengerId}
+          disabled={
+            loading ||
+            submitting ||
+            !passengerId ||
+            !availableDirections.includes(requestDirection) ||
+            requestedRideIds.includes(selectedRideId)
+          }
         >
           {submitting ? 'שולח בקשה...' : 'שלח בקשת הצטרפות'}
         </button>
-        <button type="button" className="btn" onClick={onBack}>
-          חזרה ל-S4
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={onBack}
+          disabled={submitting}
+        >
+          חזרה לאירוע
         </button>
-      </div>
-
+      </form>
       {successMsg && (
-        <div className="status-box ok" style={{ marginTop: '16px' }}>
+        <p className="alert success" role="status">
           {successMsg}
-        </div>
+        </p>
       )}
       {errorMsg && (
-        <div className="alert" style={{ marginTop: '16px' }}>
+        <div className="alert" role="alert">
           {errorMsg}
         </div>
       )}
