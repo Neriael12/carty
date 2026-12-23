@@ -4,6 +4,7 @@ import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
 import InfraStats from './InfraStats'
 import PublishRideS5 from './pages/PublishRideS5'
+import ProfileS8 from './pages/ProfileS8'
 
 import { useEffect, useState } from 'react'
 
@@ -311,6 +312,15 @@ export default function App() {
               יצירת אירוע חדש
             </button>
           )}
+          {currentUser && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => setCurrentScreen('S8')}
+            >
+              פרופיל אישי (S8)
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -327,6 +337,19 @@ export default function App() {
       </header>
 
       <main className="container">
+        {currentScreen === 'S8' && currentUser && (
+          <ProfileS8
+            currentUser={currentUser}
+            onUpdated={setCurrentUser}
+            onBack={() => setCurrentScreen('infra')}
+            onExpired={() => {
+              handleLogout()
+              setCurrentScreen('infra')
+              setAuthMode('login')
+              setAuthError('יש להתחבר מחדש כדי לעדכן פרופיל.')
+            }}
+          />
+        )}
         {currentScreen === 'S4' && invitation && !selectedEventId && (
           <EventCodeGate invitation={invitation}
             onJoined={setSelectedEvent} />
