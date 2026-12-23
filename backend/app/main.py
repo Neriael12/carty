@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.db import get_supabase, is_supabase_configured
 from app.routers.auth import router as auth_router
+from app.routers.contacts import router as contacts_router
 from app.routers.seat_guard import router as seat_guard_router
 from app.routers.rides import router as rides_router
 from app.routers.events import router as events_router
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(contacts_router)
 app.include_router(seat_guard_router)
 app.include_router(rides_router)
 app.include_router(events_router)
