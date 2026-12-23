@@ -1,5 +1,5 @@
 import re
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from app.auth import (
@@ -146,3 +146,71 @@ def get_current_user(authorization: str = Header(default="")):
         raise HTTPException(status_code=401, detail="משתמש לא נמצא.")
 
     return {"user": sanitize_user(res.data[0])}
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=100, description="שם מלא")
+    phone: str = Field(..., min_length=9, max_length=20, description="מספר טלפון")
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("יש להזין שם מלא (לפחות 2 תווים)")
+        return cleaned
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        digits = re.sub(r"[\s\-()]", "", v.strip())
+        if not re.match(r"^\+?\d{9,15}$", digits):
+            raise ValueError("מספר טלפון אינו תקין")
+        return digits
+
+
+@router.put("/profile")
+def update_profile(
+    payload: ProfileUpdateRequest,
+    session: dict = Depends(get_current_user),
+):
+    """עדכון פרטי פרופיל אישי של המשתמש המחובר (AB#88)."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(status_code=503, detail="חיבור Supabase אינו מוגדר.")
+
+    user_id = session["user"]["id"]
+    existing_phone = (
+        sb.table("users")
+        .select("id")
+        .eq("phone", payload.phone)
+        .neq("id", user_id)
+        .limit(1)
+        .execute()
+    )
+    if existing_phone.data:
+        raise HTTPException(status_code=409, detail="מספר הטלפון כבר משויך למשתמש אחר.")
+
+    try:
+        res = (
+            sb.table("users")
+            .update({
+                "full_name": payload.full_name,
+                "phone": payload.phone,
+            })
+            .eq("id", user_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"שגיאה בעדכון הפרופיל: {exc}") from exc
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="משתמש לא נמצא.")
+
+    user = sanitize_user(res.data[0])
+    token = create_access_token(user["id"], user["email"], user["full_name"])
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user,
+    }

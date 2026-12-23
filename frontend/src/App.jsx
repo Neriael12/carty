@@ -4,7 +4,11 @@ import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
 import InfraStats from './InfraStats'
 import PublishRideS5 from './pages/PublishRideS5'
+<<<<<<< HEAD
 import ApprovedContacts from './pages/ApprovedContacts'
+=======
+import ProfileS8 from './pages/ProfileS8'
+>>>>>>> origin/main
 
 import { useEffect, useState } from 'react'
 
@@ -316,9 +320,15 @@ export default function App() {
             <button
               className="btn btn-primary"
               type="button"
+<<<<<<< HEAD
               onClick={() => setCurrentScreen('contacts')}
             >
               אנשי קשר מאושרים
+=======
+              onClick={() => setCurrentScreen('S8')}
+            >
+              פרופיל אישי (S8)
+>>>>>>> origin/main
             </button>
           )}
           <button
@@ -337,14 +347,25 @@ export default function App() {
       </header>
 
       <main className="container">
+<<<<<<< HEAD
         {currentScreen === 'contacts' && currentUser && (
           <ApprovedContacts
+=======
+        {currentScreen === 'S8' && currentUser && (
+          <ProfileS8
+            currentUser={currentUser}
+            onUpdated={setCurrentUser}
+>>>>>>> origin/main
             onBack={() => setCurrentScreen('infra')}
             onExpired={() => {
               handleLogout()
               setCurrentScreen('infra')
               setAuthMode('login')
+<<<<<<< HEAD
               setAuthError('יש להתחבר מחדש כדי לצפות באנשי קשר.')
+=======
+              setAuthError('יש להתחבר מחדש כדי לעדכן פרופיל.')
+>>>>>>> origin/main
             }}
           />
         )}
