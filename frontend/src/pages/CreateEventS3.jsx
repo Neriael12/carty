@@ -1,3 +1,4 @@
+import ManageEventsS3 from './ManageEventsS3'
 import { useRef, useState } from 'react'
 
 // AB#75 - Share only the public event slug, never the access code.
@@ -38,7 +39,8 @@ function EventShare({ slug }) {
 }
 
 // AB#74 - Create an event for the signed-in organizer.
-export default function CreateEventS3({ organizer, onBack, onCreated, onExpired }) {
+export default function CreateEventS3({ organizer, onBack, onCreated, onExpired, onUpdated }) {
+  const [manage, setManage] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
@@ -87,11 +89,13 @@ export default function CreateEventS3({ organizer, onBack, onCreated, onExpired 
     <div className="page s3" dir="rtl">
       <header className="hero">
         <div className="badge">CARTY</div>
-        <h1>יצירת אירוע חדש</h1>
+        <h1>{manage ? 'ניהול אירועים' : 'יצירת אירוע חדש'}</h1>
         <p className="subtitle">מארגן האירוע · {organizer}</p>
       </header>
       <main className="container">
-        <section className="card">
+        <section className="card" hidden={manage}>
+          <button type="button" className="btn btn-secondary" disabled={busy}
+            style={{ marginBottom: '1rem' }} onClick={() => setManage(true)}>האירועים שלי</button>
           {created ? (
             <>
               <div role="status" className="alert success">
@@ -130,6 +134,13 @@ export default function CreateEventS3({ organizer, onBack, onCreated, onExpired 
             חזרה לדף הבית
           </button>
         </section>
+        {manage && (
+          <ManageEventsS3 onUpdated={event => {
+            setCreated(null)
+            onUpdated(event)
+          }} onBack={() => setManage(false)} />
+        )}
+        {manage && <button className="btn btn-secondary" onClick={onBack}>חזרה לדף הבית</button>}
       </main>
     </div>
   )

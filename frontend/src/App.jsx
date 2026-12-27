@@ -280,6 +280,7 @@ export default function App() {
       <CreateEventS3
         organizer={currentUser.full_name}
         onBack={() => setCurrentScreen('infra')}
+        onUpdated={event => setSelectedEvent(prev => prev?.id === event.id ? event : prev)}
         onCreated={id => {
           setInvitation('')
           window.history.replaceState(null, '', '/')
@@ -310,7 +311,7 @@ export default function App() {
               type="button"
               onClick={() => setCurrentScreen('S3')}
             >
-              יצירת אירוע חדש
+              יצירה וניהול אירועים
             </button>
           )}
           {currentUser && (
