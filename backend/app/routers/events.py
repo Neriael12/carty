@@ -1,3 +1,4 @@
+from uuid import UUID
 import re
 from hmac import compare_digest
 from datetime import date, time
@@ -119,3 +120,62 @@ def create_event(
             "share_slug": saved["share_slug"]
         }
     }
+
+
+# AB#91 - Only organizers can read and change their own active events.
+EVENT_FIELDS = ("id", "title", "location", "event_date", "start_time", "end_time", "share_slug")
+
+
+class EventEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    title: str = Field(min_length=1)
+    location: str = Field(min_length=1)
+    event_date: date
+    start_time: time
+    end_time: time | None = None
+    access_code: str | None = Field(default=None, min_length=1)
+
+
+def _event_db():
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(503, "חיבור Supabase אינו מוגדר.")
+    return sb
+
+
+@router.get("/mine")
+def my_events(session: dict = Depends(get_current_user)):
+    sb = _event_db()
+    try:
+        rows = (
+            sb.table("events").select(",".join(EVENT_FIELDS))
+            .eq("organizer_id", session["user"]["id"]).eq("status", "active")
+            .order("event_date").order("start_time").execute()
+        )
+    except Exception as exc:
+        raise HTTPException(502, "טעינת האירועים נכשלה.") from exc
+    return {"items": [{key: row.get(key) for key in EVENT_FIELDS} for row in rows.data]}
+
+
+def _update_owned_event(event_id: UUID, session: dict, changes: dict):
+    sb = _event_db()
+    try:
+        result = (
+            sb.table("events").update(changes)
+            .eq("id", str(event_id)).eq("organizer_id", session["user"]["id"])
+            .eq("status", "active").execute()
+        )
+    except Exception as exc:
+        raise HTTPException(502, "לא התקבל אישור לעדכון האירוע. בדקו את רשימת האירועים.") from exc
+    if not result.data:
+        raise HTTPException(404, "האירוע אינו זמין לעדכון.")
+    return result.data[0]
+
+
+@router.put("/{id}")
+def edit_event(id: UUID, payload: EventEdit, session: dict = Depends(get_current_user)):
+    changes = payload.model_dump(mode="json", exclude_unset=True)
+    if changes.get("access_code") is None:
+        changes.pop("access_code", None)
+    row = _update_owned_event(id, session, changes)
+    return {"event": {key: row.get(key) for key in EVENT_FIELDS}}
