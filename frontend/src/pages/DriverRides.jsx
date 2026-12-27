@@ -108,17 +108,19 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
             submitLabel="שמור שינויים"
             editing
           />
-          <button
-            className="btn btn-secondary"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setEditing(null)
-              setError('')
-            }}
-          >
-            סגור עריכה
-          </button>
+          <div className="ride-actions">
+            <button
+              className="btn btn-secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEditing(null)
+                setError('')
+              }}
+            >
+              סגור עריכה
+            </button>
+          </div>
         </div>
       ) : (
         <ul className="ride-list">
@@ -147,34 +149,36 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
               )}
               {ride.status === 'active' && (
                 <>
-                  <button
-                    className="btn btn-secondary"
-                    type="button"
-                    disabled={busy || loading}
-                    onClick={() => {
-                      setEditing(ride)
-                      setCancelling('')
-                      setError('')
-                      setMessage('')
-                    }}
-                  >
-                    ערוך נסיעה מ{ride.origin}
-                  </button>
-                  <button
-                    className="btn btn-secondary"
-                    type="button"
-                    disabled={busy || loading}
-                    onClick={() => {
-                      setCancelling(ride.id)
-                      setError('')
-                      setMessage('')
-                    }}
-                  >
-                    בטל נסיעה מ{ride.origin}
-                  </button>
+                  <div className="ride-actions">
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      disabled={busy || loading}
+                      onClick={() => {
+                        setEditing(ride)
+                        setCancelling('')
+                        setError('')
+                        setMessage('')
+                      }}
+                    >
+                      ערוך נסיעה מ{ride.origin}
+                    </button>
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      disabled={busy || loading}
+                      onClick={() => {
+                        setCancelling(ride.id)
+                        setError('')
+                        setMessage('')
+                      }}
+                    >
+                      בטל נסיעה מ{ride.origin}
+                    </button>
+                  </div>
                   {cancelling === ride.id && (
                     <div
-                      className="alert"
+                      className="alert ride-cancel-confirmation"
                       role="group"
                       aria-label="אישור ביטול הנסיעה"
                     >
@@ -182,22 +186,24 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
                         לבטל את הנסיעה מ{ride.origin}? גם הבקשות הממתינות
                         והמאושרות יבוטלו.
                       </p>
-                      <button
-                        className="btn btn-primary"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => cancel(ride)}
-                      >
-                        {busy ? 'מבטל...' : 'אשר ביטול נסיעה'}
-                      </button>
-                      <button
-                        className="btn btn-secondary"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setCancelling('')}
-                      >
-                        חזור לניהול
-                      </button>
+                      <div className="ride-actions">
+                        <button
+                          className="btn btn-primary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => cancel(ride)}
+                        >
+                          {busy ? 'מבטל...' : 'אשר ביטול נסיעה'}
+                        </button>
+                        <button
+                          className="btn btn-secondary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setCancelling('')}
+                        >
+                          חזור לניהול
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>

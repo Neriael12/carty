@@ -65,7 +65,10 @@ export default function DriverRideRequests({
   }
 
   return (
-    <section aria-label={`בקשות לנסיעה מ${ride.origin}`}>
+    <section
+      className="driver-requests"
+      aria-label={`בקשות לנסיעה מ${ride.origin}`}
+    >
       <button
         className="btn btn-secondary"
         type="button"
@@ -114,7 +117,7 @@ export default function DriverRideRequests({
                 {request.note && <p>הערה: {request.note}</p>}
                 <p>מצב הבקשה: {statuses[request.status] || request.status}</p>
                 {request.status === 'pending' && ride.status === 'active' && (
-                  <>
+                  <div className="ride-actions">
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -133,7 +136,7 @@ export default function DriverRideRequests({
                     >
                       דחה בקשה של {request.passenger_name}
                     </button>
-                  </>
+                  </div>
                 )}
               </li>
             ))}

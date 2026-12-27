@@ -37,6 +37,24 @@
 .ride-card h3 { margin-top: 0; }
 .ride-card p { margin: 0.4rem 0; }
 
+.ride-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+}
+
+.ride-actions > .btn,
+.driver-requests > .btn {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.driver-requests,
+.ride-cancel-confirmation {
+  margin-block-start: 0.75rem;
+}
+
 .passenger-request-form {
   display: flex;
   flex-wrap: wrap;
