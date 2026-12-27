@@ -18,7 +18,28 @@ ERRORS = {
     "self_request": (400, "אין צורך לבקש להצטרף לנסיעה שפרסמת בעצמך."),
     "request_direction_unavailable": (409, "כיוון הבקשה כבר אינו מוצע בנסיעה."),
     "insufficient_seats": (409, "אין מספיק מקומות פנויים בכיוון המבוקש."),
+    "request_not_found": (404, "בקשת ההצטרפות לא נמצאה."),
+    "request_not_pending": (409, "הבקשה כבר טופלה. יש לרענן את הרשימה."),
 }
+
+REQUEST_FIELDS = (
+    "id,ride_id,event_id,passenger_id,direction,seats_requested,note,status,created_at"
+)
+
+
+def public_request(row):
+    return {field: row.get(field) for field in REQUEST_FIELDS.split(",")}
+
+
+def approve_driver_request(request_id, driver_id):
+    result = execute_operation(
+        "driver_approve_request",
+        {"p_request_id": str(request_id), "p_driver_id": driver_id},
+    )
+    return {
+        "approved": public_request(result["approved"]),
+        "updated_ride": public_driver_ride(result["updated_ride"]),
+    }
 
 
 def raise_operation_error(exc):

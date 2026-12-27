@@ -6,9 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.routers.auth import get_current_user
 from app.routers.rides import RIDE_FIELDS, RideDetails
 from app.services.driver_management import (
+    REQUEST_FIELDS,
+    approve_driver_request,
     database,
     execute_operation,
     public_driver_ride,
+    public_request,
 )
 
 router = APIRouter(prefix="/api", tags=["Driver management"])
@@ -79,3 +82,63 @@ def cancel_ride(ride_id: UUID, session: DriverSession):
         "updated": public_driver_ride(result["updated"]),
         "cancelled_requests": result["cancelled_requests"],
     }
+
+
+@router.get("/driver/requests")
+def incoming_requests(ride_id: UUID, session: DriverSession):
+    """Private S5 read adapter; the team's AB#93 route can be integrated later."""
+    sb = database()
+    try:
+        rides = (
+            sb.table("rides")
+            .select("id,driver_id")
+            .eq("id", str(ride_id))
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        raise HTTPException(502, "לא ניתן לבדוק את הנסיעה כרגע.") from exc
+    if not rides:
+        raise HTTPException(404, "הנסיעה לא נמצאה.")
+    if rides[0]["driver_id"] != session["user"]["id"]:
+        raise HTTPException(403, "רק הנהג שפרסם את הנסיעה רשאי לצפות בבקשות.")
+    try:
+        requests = (
+            sb.table("ride_requests")
+            .select(REQUEST_FIELDS)
+            .eq("ride_id", str(ride_id))
+            .order("created_at")
+            .execute()
+            .data
+            or []
+        )
+        if not requests:
+            return {"items": []}
+        users = (
+            sb.table("users")
+            .select("id,full_name")
+            .in_("id", list({r["passenger_id"] for r in requests}))
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        raise HTTPException(502, "לא ניתן לטעון את בקשות ההצטרפות כרגע.") from exc
+    names = {user["id"]: user["full_name"] for user in users}
+    return {
+        "items": [
+            {
+                **public_request(row),
+                "passenger_name": names.get(row["passenger_id"], "נוסע"),
+            }
+            for row in requests
+        ]
+    }
+
+
+@router.patch("/ride-requests/{request_id}/approve")
+def approve_request(request_id: UUID, session: DriverSession):
+    """AB#96: approve a pending request with an atomic capacity reservation."""
+    return approve_driver_request(request_id, session["user"]["id"])

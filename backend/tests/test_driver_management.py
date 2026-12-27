@@ -148,6 +148,11 @@ class DriverDatabaseCase(unittest.TestCase):
                 "select * from rides where id=%s", (self.ride,)
             ).fetchone()
 
+    def request_status(self, request_id):
+        return self.db.execute(
+            "select status from ride_requests where id=%s", (request_id,)
+        ).fetchone()[0]
+
 
 class DriverEditTests(DriverDatabaseCase):
     def test_edit_all_directions_and_normalize_values(self):
@@ -331,3 +336,203 @@ class DriverCancelTests(DriverDatabaseCase):
         )
         with self.assertRaisesRegex(psycopg.Error, "request_direction_unavailable"):
             self.request(direction="both")
+
+
+class DriverApproveTests(DriverDatabaseCase):
+    def approve(self, request_id):
+        return self.client.patch(f"/api/ride-requests/{request_id}/approve")
+
+    def test_approval_reserves_exact_requested_directions(self):
+        for direction, expected in (
+            ("outbound", (1, 3)),
+            ("return", (3, 1)),
+            ("both", (1, 1)),
+        ):
+            with self.subTest(direction=direction):
+                self.db.execute(
+                    "update rides set seats_outbound=3,seats_return=3 where id=%s",
+                    (self.ride,),
+                )
+                request_id = self.request(
+                    direction=direction, seats=2, passenger=self.new_passenger()
+                )
+                response = self.approve(request_id)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["approved"]["status"], "approved")
+                row = self.ride_row()
+                self.assertEqual((row["seats_outbound"], row["seats_return"]), expected)
+
+    def test_legacy_guard_uses_same_atomic_approval(self):
+        request_id = self.request()
+        result = self.client.post(f"/api/ride-requests/{request_id}/approve-guarded")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.ride_row()["seats_outbound"], 2)
+        self.assertEqual(self.approve(request_id).status_code, 409)
+        self.assertEqual(self.ride_row()["seats_outbound"], 2)
+
+    def test_approval_rechecks_capacity_and_direction(self):
+        request_id = self.request(seats=2)
+        self.db.execute("update rides set seats_return=1 where id=%s", (self.ride,))
+        self.assertEqual(self.approve(request_id).status_code, 409)
+        self.assertEqual(self.ride_row()["seats_outbound"], 3)
+        self.assertEqual(self.request_status(request_id), "pending")
+        self.db.execute(
+            "update rides set direction='outbound',seats_return=0 where id=%s",
+            (self.ride,),
+        )
+        self.assertEqual(self.approve(request_id).status_code, 409)
+
+    def test_only_pending_requests_can_be_approved(self):
+        for status in ("approved", "rejected", "cancelled"):
+            with self.subTest(status=status):
+                request_id = self.request(status=status, passenger=self.new_passenger())
+                self.assertEqual(self.approve(request_id).status_code, 409)
+                self.assertEqual(self.request_status(request_id), status)
+        self.assertEqual(self.ride_row()["seats_outbound"], 3)
+
+    def test_approval_owner_authentication_and_missing_request(self):
+        request_id = self.request()
+        self.actor = self.other
+        self.assertEqual(self.approve(request_id).status_code, 403)
+        self.assertEqual(self.request_status(request_id), "pending")
+        self.actor = self.driver
+        self.assertEqual(self.approve(uuid4()).status_code, 404)
+        app.dependency_overrides.clear()
+        self.assertEqual(self.approve(request_id).status_code, 401)
+
+    def test_approval_checks_event_ride_and_event_binding(self):
+        request_id = self.request()
+        self.db.execute(
+            "update events set status='cancelled' where id=%s", (self.event,)
+        )
+        self.assertEqual(self.approve(request_id).status_code, 409)
+        self.db.execute("update events set status='active' where id=%s", (self.event,))
+        self.db.execute("update rides set status='cancelled' where id=%s", (self.ride,))
+        self.assertEqual(self.approve(request_id).status_code, 409)
+        self.db.execute("update rides set status='active' where id=%s", (self.ride,))
+        # A mismatched legacy row must never be approved.
+        self.db.execute(
+            "insert into events(id,organizer_id,title,location,event_date,start_time,access_code,share_slug) select %s,organizer_id,title,location,event_date,start_time,access_code,%s from events where id=%s",
+            (self.other, str(uuid4()), self.event),
+        )
+        self.db.execute(
+            "update ride_requests set event_id=%s where id=%s", (self.other, request_id)
+        )
+        self.assertEqual(self.approve(request_id).status_code, 400)
+
+    def test_failure_rolls_back_seat_reservation(self):
+        request_id = self.request()
+        self.fail_request_update("approved")
+        response = self.approve(request_id)
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("injected", response.text)
+        self.assertEqual(self.request_status(request_id), "pending")
+        self.assertEqual(self.ride_row()["seats_outbound"], 3)
+        self.assertEqual(self.ride_row()["seats_return"], 3)
+
+    def test_concurrent_same_request_only_reserves_once(self):
+        request_id = self.request()
+        statement = ("select driver_approve_request(%s,%s)", (request_id, self.driver))
+        results = self.parallel(statement, statement)
+        self.assertEqual(
+            sum(isinstance(result, dict) for result in results), 1, results
+        )
+        self.assertIn("request_not_pending", results)
+        self.assertEqual(self.ride_row()["seats_outbound"], 2)
+        self.assertEqual(self.ride_row()["seats_return"], 2)
+
+    def test_competing_approvals_cannot_overbook(self):
+        self.db.execute(
+            "update rides set seats_outbound=1,seats_return=1 where id=%s", (self.ride,)
+        )
+        first, second = self.request(), self.request(passenger=self.other)
+        results = self.parallel(
+            *[
+                ("select driver_approve_request(%s,%s)", (request_id, self.driver))
+                for request_id in (first, second)
+            ]
+        )
+        self.assertEqual(
+            sum(isinstance(result, dict) for result in results), 1, results
+        )
+        self.assertIn("insufficient_seats", results)
+        self.assertEqual(self.ride_row()["seats_outbound"], 0)
+        self.assertEqual(self.ride_row()["seats_return"], 0)
+        self.assertCountEqual(
+            [self.request_status(first), self.request_status(second)],
+            ["approved", "pending"],
+        )
+
+    def test_concurrent_approval_and_cancellation_leave_no_approved_request(self):
+        request_id = self.request()
+        results = self.parallel(
+            ("select driver_approve_request(%s,%s)", (request_id, self.driver)),
+            ("select driver_cancel_ride(%s,%s)", (self.ride, self.driver)),
+        )
+        self.assertIsInstance(results[1], dict, results)
+        self.assertEqual(self.ride_row()["status"], "cancelled")
+        self.assertEqual(self.request_status(request_id), "cancelled")
+
+    def test_edit_racing_approval_preserves_total_capacity(self):
+        from psycopg.types.json import Jsonb
+
+        request_id = self.request(seats=2)
+        results = self.parallel(
+            ("select driver_approve_request(%s,%s)", (request_id, self.driver)),
+            (
+                "select driver_edit_ride(%s,%s,%s)",
+                (
+                    self.ride,
+                    self.driver,
+                    Jsonb(
+                        self.values(
+                            seats_outbound=1,
+                            seats_return=1,
+                            has_fee=False,
+                            fee_amount=0,
+                            gender_preference="any",
+                        )
+                    ),
+                ),
+            ),
+        )
+        row = self.ride_row()
+        approved = 2 if self.request_status(request_id) == "approved" else 0
+        self.assertIn(row["seats_outbound"] + approved, (1, 3), results)
+        self.assertEqual(
+            sum(isinstance(result, dict) for result in results), 1, results
+        )
+
+    def test_incoming_list_is_owner_only_and_has_no_contact_details(self):
+        request_id = self.request()
+        url = f"/api/driver/requests?ride_id={self.ride}"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.text)
+        row = response.json()["items"][0]
+        self.assertEqual(row["id"], request_id)
+        self.assertEqual(row["passenger_name"], "נוסע לבדיקה")
+        self.assertFalse({"phone", "email", "password_hash"} & row.keys())
+        self.assertEqual(
+            self.client.get("/api/ride-requests/approved-contacts").json()["items"], []
+        )
+        self.actor = self.other
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.actor = self.driver
+        self.assertEqual(self.approve(request_id).status_code, 200)
+        self.assertEqual(
+            len(
+                self.client.get("/api/ride-requests/approved-contacts").json()["items"]
+            ),
+            1,
+        )
+        self.actor = self.passenger
+        self.assertEqual(
+            len(
+                self.client.get("/api/ride-requests/approved-contacts").json()["items"]
+            ),
+            1,
+        )
+        self.actor = self.other
+        self.assertEqual(
+            self.client.get("/api/ride-requests/approved-contacts").json()["items"], []
+        )

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiRequest } from '../api'
 import { directionLabels } from '../rideDirections'
 import RideForm from './RideForm'
+import DriverRideRequests from './DriverRideRequests'
 
 export default function DriverRides({ eventId, refreshKey, onChanged }) {
   const [rides, setRides] = useState([])
@@ -85,6 +86,7 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
                   <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setCancelling('')}>חזור לניהול</button>
                 </div>}
               </>}
+              <DriverRideRequests ride={ride} refreshKey={refreshKey} disabled={busy || loading} onChanged={onChanged} />
             </li>
           ))}
         </ul>
