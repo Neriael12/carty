@@ -14,7 +14,18 @@ ERRORS = {
     ),
     "approved_direction_conflict": (409, "לא ניתן להסיר כיוון שכבר אושרו אליו נוסעים."),
     "invalid_ride": (422, "פרטי הנסיעה אינם תקינים."),
+    "request_event_mismatch": (400, "הבקשה אינה שייכת לאירוע של הנסיעה."),
+    "self_request": (400, "אין צורך לבקש להצטרף לנסיעה שפרסמת בעצמך."),
+    "request_direction_unavailable": (409, "כיוון הבקשה כבר אינו מוצע בנסיעה."),
+    "insufficient_seats": (409, "אין מספיק מקומות פנויים בכיוון המבוקש."),
 }
+
+
+def raise_operation_error(exc):
+    message = getattr(exc, "message", str(exc))
+    if message in ERRORS:
+        status, detail = ERRORS[message]
+        raise HTTPException(status, detail) from exc
 
 
 def database():
@@ -38,10 +49,7 @@ def execute_operation(name, arguments):
     except HTTPException:
         raise
     except Exception as exc:
-        message = getattr(exc, "message", str(exc))
-        if message in ERRORS:
-            status, detail = ERRORS[message]
-            raise HTTPException(status, detail) from exc
+        raise_operation_error(exc)
         if getattr(exc, "code", "") == "PGRST202":
             raise HTTPException(503, "ניהול הנסיעות אינו זמין כרגע.") from exc
         raise HTTPException(

@@ -6,6 +6,8 @@ The normal unit suite skips these tests when the test DSN is absent.
 
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -27,6 +29,7 @@ class DriverDatabaseCase(unittest.TestCase):
         self.db = psycopg.connect(TEST_DSN, autocommit=True)
         self.addCleanup(self.db.close)
         self.driver, self.passenger, self.other = [str(uuid4()) for _ in range(3)]
+        self.user_ids = [self.driver, self.passenger, self.other]
         self.event, self.ride = str(uuid4()), str(uuid4())
         for user_id in (self.driver, self.passenger, self.other):
             self.db.execute(
@@ -54,8 +57,57 @@ class DriverDatabaseCase(unittest.TestCase):
     def cleanup_rows(self):
         self.db.execute(
             "delete from users where id = any(%s::uuid[])",
-            ([self.driver, self.passenger, self.other],),
+            (self.user_ids,),
         )
+
+    def new_passenger(self):
+        user_id = str(uuid4())
+        self.user_ids.append(user_id)
+        self.db.execute(
+            "insert into users(id,full_name,email,phone,password_hash) values(%s,'נוסע נוסף',%s,%s,'test')",
+            (user_id, f"{user_id}@example.test", user_id),
+        )
+        return user_id
+
+    def fail_request_update(self, target_status):
+        """Inject a DB failure to verify that the whole operation rolls back."""
+        from psycopg import sql
+
+        name = "test_fail_" + uuid4().hex
+        self.db.execute(
+            sql.SQL("""create function {}() returns trigger language plpgsql as $$
+            begin if new.ride_id = {}::uuid and new.status = {} then
+            raise exception 'injected failure'; end if; return new; end; $$""").format(
+                sql.Identifier(name), sql.Literal(self.ride), sql.Literal(target_status)
+            )
+        )
+        self.addCleanup(
+            lambda: self.db.execute(
+                sql.SQL("drop function {}() cascade").format(sql.Identifier(name))
+            )
+        )
+        self.db.execute(
+            sql.SQL(
+                "create trigger {} before update on ride_requests for each row execute function {}()"
+            ).format(sql.Identifier(name), sql.Identifier(name))
+        )
+
+    def parallel(self, *statements):
+        import psycopg
+
+        barrier = Barrier(len(statements))
+
+        def run(statement):
+            with psycopg.connect(TEST_DSN, autocommit=True) as connection:
+                barrier.wait(timeout=5)
+                try:
+                    connection.execute("set statement_timeout = '5s'")
+                    return connection.execute(*statement).fetchone()[0]
+                except psycopg.Error as exc:
+                    return exc.diag.message_primary
+
+        with ThreadPoolExecutor(max_workers=len(statements)) as executor:
+            return list(executor.map(run, statements))
 
     def request(self, direction="both", status="pending", seats=1, passenger=None):
         request_id = str(uuid4())
@@ -175,3 +227,107 @@ class DriverEditTests(DriverDatabaseCase):
         app.dependency_overrides.clear()
         self.assertEqual(self.edit().status_code, 401)
         self.assertEqual(self.client.get("/api/driver/rides").status_code, 401)
+
+
+class DriverCancelTests(DriverDatabaseCase):
+    def cancel(self):
+        return self.client.patch(f"/api/rides/{self.ride}/cancel")
+
+    def test_cancel_cascades_only_live_requests_and_hides_ride_and_contacts(self):
+        for status in ("pending", "approved", "rejected", "cancelled"):
+            self.request(status=status, passenger=self.new_passenger())
+        self.assertEqual(
+            len(
+                self.client.get("/api/ride-requests/approved-contacts").json()["items"]
+            ),
+            1,
+        )
+        result = self.cancel()
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["cancelled_requests"], 2)
+        self.assertEqual(self.ride_row()["status"], "cancelled")
+        statuses = [
+            row[0]
+            for row in self.db.execute(
+                "select status from ride_requests where ride_id=%s", (self.ride,)
+            )
+        ]
+        self.assertCountEqual(
+            statuses, ["cancelled", "cancelled", "rejected", "cancelled"]
+        )
+        self.assertEqual(
+            self.client.get(f"/api/events/{self.event}/rides").json()["items"], []
+        )
+        self.assertEqual(
+            self.client.get("/api/ride-requests/approved-contacts").json()["items"], []
+        )
+
+    def test_repeat_cancel_is_safe(self):
+        self.request()
+        self.assertEqual(self.cancel().json()["cancelled_requests"], 1)
+        result = self.cancel()
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["cancelled_requests"], 0)
+
+    def test_cancel_only_owner_and_authentication(self):
+        self.actor = self.other
+        self.assertEqual(self.cancel().status_code, 403)
+        self.assertEqual(self.ride_row()["status"], "active")
+        app.dependency_overrides.clear()
+        self.assertEqual(self.cancel().status_code, 401)
+
+    def test_cancel_can_clean_up_after_cancelled_event(self):
+        self.request()
+        self.db.execute(
+            "update events set status='cancelled' where id=%s", (self.event,)
+        )
+        self.assertEqual(self.cancel().status_code, 200)
+
+    def test_cancel_missing_ride(self):
+        self.ride = str(uuid4())
+        self.assertEqual(self.cancel().status_code, 404)
+
+    def test_cancel_failure_rolls_back_ride_and_requests(self):
+        request_id = self.request(status="approved")
+        self.fail_request_update("cancelled")
+        response = self.cancel()
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("injected", response.text)
+        self.assertEqual(self.ride_row()["status"], "active")
+        self.assertEqual(
+            self.db.execute(
+                "select status from ride_requests where id=%s", (request_id,)
+            ).fetchone()[0],
+            "approved",
+        )
+
+    def test_concurrent_request_cannot_remain_pending_after_cancel(self):
+        results = self.parallel(
+            ("select driver_cancel_ride(%s,%s)", (self.ride, self.driver)),
+            (
+                "insert into ride_requests(ride_id,event_id,passenger_id,direction) values(%s,%s,%s,'both') returning id",
+                (self.ride, self.event, self.passenger),
+            ),
+        )
+        self.assertIsInstance(results[0], dict)
+        self.assertEqual(self.ride_row()["status"], "cancelled")
+        self.assertEqual(
+            self.db.execute(
+                "select count(*) from ride_requests where ride_id=%s and status in ('pending','approved')",
+                (self.ride,),
+            ).fetchone()[0],
+            0,
+        )
+
+    def test_late_request_and_changed_direction_are_rejected_at_database(self):
+        self.assertEqual(self.cancel().status_code, 200)
+        import psycopg
+
+        with self.assertRaisesRegex(psycopg.Error, "ride_inactive"):
+            self.request()
+        self.db.execute(
+            "update rides set status='active',direction='outbound',seats_return=0 where id=%s",
+            (self.ride,),
+        )
+        with self.assertRaisesRegex(psycopg.Error, "request_direction_unavailable"):
+            self.request(direction="both")

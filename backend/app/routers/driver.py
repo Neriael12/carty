@@ -55,9 +55,7 @@ def my_rides(session: DriverSession, event_id: UUID | None = None):
 
 
 @router.put("/rides/{ride_id}")
-def edit_ride(
-    ride_id: UUID, payload: RideDetails, session: DriverSession
-):
+def edit_ride(ride_id: UUID, payload: RideDetails, session: DriverSession):
     """AB#94: submitted seat counts are totals, including approved passengers."""
     row = execute_operation(
         "driver_edit_ride",
@@ -68,3 +66,16 @@ def edit_ride(
         },
     )
     return {"updated": public_driver_ride(row)}
+
+
+@router.patch("/rides/{ride_id}/cancel")
+def cancel_ride(ride_id: UUID, session: DriverSession):
+    """AB#95: cancel the ride and pending/approved requests atomically."""
+    result = execute_operation(
+        "driver_cancel_ride",
+        {"p_ride_id": str(ride_id), "p_driver_id": session["user"]["id"]},
+    )
+    return {
+        "updated": public_driver_ride(result["updated"]),
+        "cancelled_requests": result["cancelled_requests"],
+    }

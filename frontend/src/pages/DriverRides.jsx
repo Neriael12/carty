@@ -10,6 +10,7 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
   const [message, setMessage] = useState('')
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState('')
 
   useEffect(() => {
     let current = true
@@ -35,6 +36,19 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
     } finally { setBusy(false) }
   }
 
+  async function cancel(ride) {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await apiRequest(`/api/rides/${ride.id}/cancel`, { method: 'PATCH' })
+      setCancelling('')
+      setMessage(`הנסיעה בוטלה. ${result.cancelled_requests} בקשות הצטרפות בוטלו יחד איתה.`)
+      onChanged()
+    } catch (err) { setError(err.message) }
+    finally { setBusy(false) }
+  }
+
   return (
     <section className="card">
       <h2>ניהול הנסיעות שלי באירוע</h2>
@@ -58,10 +72,19 @@ export default function DriverRides({ eventId, refreshKey, onChanged }) {
           {rides.map((ride) => (
             <li className="ride-card" key={ride.id}>
               <h3>{ride.origin} · {directionLabels[ride.direction]}</h3>
+              {ride.status === 'cancelled' && <p role="status">הנסיעה בוטלה</p>}
               <p>שעת יציאה: {ride.departure_time?.slice(0, 5)}{ride.return_time && ` · חזרה: ${ride.return_time.slice(0, 5)}`}</p>
               {ride.direction !== 'return' && <p>בהלוך: {ride.seats_outbound} מקומות פנויים, {ride.approved_outbound} מאושרים</p>}
               {ride.direction !== 'outbound' && <p>בחזור: {ride.seats_return} מקומות פנויים, {ride.approved_return} מאושרים</p>}
-              {ride.status === 'active' && <button className="btn btn-secondary" type="button" onClick={() => { setEditing(ride); setError(''); setMessage('') }}>ערוך נסיעה מ{ride.origin}</button>}
+              {ride.status === 'active' && <>
+                <button className="btn btn-secondary" type="button" disabled={busy || loading} onClick={() => { setEditing(ride); setCancelling(''); setError(''); setMessage('') }}>ערוך נסיעה מ{ride.origin}</button>
+                <button className="btn btn-secondary" type="button" disabled={busy || loading} onClick={() => { setCancelling(ride.id); setError(''); setMessage('') }}>בטל נסיעה מ{ride.origin}</button>
+                {cancelling === ride.id && <div className="alert" role="group" aria-label="אישור ביטול הנסיעה">
+                  <p>לבטל את הנסיעה מ{ride.origin}? גם הבקשות הממתינות והמאושרות יבוטלו.</p>
+                  <button className="btn btn-primary" type="button" disabled={busy} onClick={() => cancel(ride)}>{busy ? 'מבטל...' : 'אשר ביטול נסיעה'}</button>
+                  <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setCancelling('')}>חזור לניהול</button>
+                </div>}
+              </>}
             </li>
           ))}
         </ul>
