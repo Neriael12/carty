@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.routers.auth import get_current_user
-from app.routers.rides import RIDE_FIELDS, RideDetails
+from app.routers.rides import RideDetails
 from app.services.driver_management import (
     REQUEST_FIELDS,
     approve_driver_request,
@@ -21,40 +21,14 @@ DriverSession = Annotated[dict, Depends(get_current_user)]
 @router.get("/driver/rides")
 def my_rides(session: DriverSession, event_id: UUID | None = None):
     """AB#94: owner-only rides with approved seats separated from free seats."""
-    sb = database()
-    try:
-        query = (
-            sb.table("rides").select(RIDE_FIELDS).eq("driver_id", session["user"]["id"])
-        )
-        if event_id:
-            query = query.eq("event_id", str(event_id))
-        rides = query.order("created_at", desc=True).execute().data or []
-        if not rides:
-            return {"items": []}
-        approved = (
-            sb.table("ride_requests")
-            .select("ride_id,direction,seats_requested")
-            .in_("ride_id", [r["id"] for r in rides])
-            .eq("status", "approved")
-            .execute()
-            .data
-            or []
-        )
-    except Exception as exc:
-        raise HTTPException(502, "לא ניתן לטעון את הנסיעות שלך כרגע.") from exc
-    counts = {r["id"]: {"outbound": 0, "return": 0} for r in rides}
-    for request in approved:
-        for direction in ("outbound", "return"):
-            if request["direction"] in (direction, "both"):
-                counts[request["ride_id"]][direction] += request["seats_requested"]
-    return {
-        "items": [
-            public_driver_ride(
-                r, counts[r["id"]]["outbound"], counts[r["id"]]["return"]
-            )
-            for r in rides
-        ]
-    }
+    result = execute_operation(
+        "driver_list_rides",
+        {
+            "p_driver_id": session["user"]["id"],
+            "p_event_id": str(event_id) if event_id else None,
+        },
+    )
+    return {"items": [public_driver_ride(row) for row in result["items"]]}
 
 
 @router.put("/rides/{ride_id}")
@@ -142,3 +116,13 @@ def incoming_requests(ride_id: UUID, session: DriverSession):
 def approve_request(request_id: UUID, session: DriverSession):
     """AB#96: approve a pending request with an atomic capacity reservation."""
     return approve_driver_request(request_id, session["user"]["id"])
+
+
+@router.patch("/ride-requests/{request_id}/reject")
+def reject_request(request_id: UUID, session: DriverSession):
+    """AB#97: reject only a pending request owned by the current driver."""
+    result = execute_operation(
+        "driver_reject_request",
+        {"p_request_id": str(request_id), "p_driver_id": session["user"]["id"]},
+    )
+    return {"rejected": public_request(result["rejected"])}
