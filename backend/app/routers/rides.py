@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.db import get_supabase
 from app.routers.auth import get_current_user
 
