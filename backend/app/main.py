@@ -3,6 +3,8 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends
+from app.routers.auth import get_current_user
 from pydantic import BaseModel, Field
 
 from app.db import get_supabase, is_supabase_configured
@@ -236,3 +238,75 @@ def create_ride_request(payload: RideRequestCreate):
             status_code=500,
             detail=f"שגיאה בשליחת בקשת ההצטרפות ל-Supabase: {exc}",
         )
+
+# ==============================================================================
+# AB#98 - צפייה בסטטוס בקשות ההצטרפות שלי (טרמפיסט)
+# ==============================================================================
+
+@app.get("/api/ride-requests/my")
+def list_my_ride_requests(session: dict = Depends(get_current_user)):
+    """החזרת כל בקשות ההצטרפות של המשתמש המחובר בצירוף פרטי נסיעה ואירוע."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
+        )
+
+    passenger_id = session["user"]["id"]
+
+    try:
+        req_res = (
+            sb.table("ride_requests")
+            .select("*")
+            .eq("passenger_id", passenger_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        requests = req_res.data or []
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בטעינת בקשות ההצטרפות: {exc}",
+        )
+
+    if not requests:
+        return {"items": []}
+
+    ride_ids = list({r["ride_id"] for r in requests if r.get("ride_id")})
+    event_ids = list({r["event_id"] for r in requests if r.get("event_id")})
+
+    rides_by_id = {}
+    events_by_id = {}
+
+    try:
+        if ride_ids:
+            rides_res = (
+                sb.table("rides")
+                .select("id,origin,direction,departure_time,return_time,status")
+                .in_("id", ride_ids)
+                .execute()
+            )
+            rides_by_id = {row["id"]: row for row in (rides_res.data or [])}
+
+        if event_ids:
+            events_res = (
+                sb.table("events")
+                .select("id,title,location,event_date,start_time")
+                .in_("id", event_ids)
+                .execute()
+            )
+            events_by_id = {row["id"]: row for row in (events_res.data or [])}
+    except Exception:
+        # גם אם השלמת הפרטים נכשלה, נחזיר את הבקשות הבסיסיות
+        pass
+
+    items = []
+    for req in requests:
+        items.append({
+            **req,
+            "ride": rides_by_id.get(req.get("ride_id")),
+            "event": events_by_id.get(req.get("event_id")),
+        })
+
+    return {"items": items}
