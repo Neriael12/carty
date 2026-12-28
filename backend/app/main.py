@@ -1,3 +1,4 @@
+from uuid import UUID
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends
@@ -257,3 +258,67 @@ def list_my_ride_requests(session: dict = Depends(get_current_user)):
         })
 
     return {"items": items}
+
+# ==============================================================================
+# AB#99 - ביטול בקשת הצטרפות ממתינה מצד טרמפיסט
+# ==============================================================================
+
+@app.patch("/api/ride-requests/{request_id}/cancel")
+def cancel_pending_ride_request(
+    request_id: UUID,
+    session: dict = Depends(get_current_user),
+):
+    """ביטול בקשת הצטרפות בסטטוס pending של המשתמש המחובר."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
+        )
+
+    passenger_id = session["user"]["id"]
+
+    try:
+        existing_res = (
+            sb.table("ride_requests")
+            .select("id,passenger_id,status")
+            .eq("id", str(request_id))
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בשליפת הבקשה מ-Supabase: {exc}",
+        )
+
+    if not existing_res.data:
+        raise HTTPException(status_code=404, detail="בקשת ההצטרפות לא נמצאה.")
+
+    req = existing_res.data[0]
+
+    if req.get("passenger_id") != passenger_id:
+        raise HTTPException(status_code=403, detail="אין לך הרשאה לבטל בקשה זו.")
+
+    if req.get("status") != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail="ניתן לבטל כאן רק בקשה שנמצאת בסטטוס ממתינה לאישור (pending).",
+        )
+
+    try:
+        update_res = (
+            sb.table("ride_requests")
+            .update({"status": "cancelled"})
+            .eq("id", str(request_id))
+            .eq("passenger_id", passenger_id)
+            .eq("status", "pending")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בביטול הבקשה ב-Supabase: {exc}",
+        )
+
+    return {"updated": update_res.data[0] if update_res.data else None}
