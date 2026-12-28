@@ -280,7 +280,10 @@ export default function App() {
       <CreateEventS3
         organizer={currentUser.full_name}
         onBack={() => setCurrentScreen('infra')}
-        onUpdated={event => setSelectedEvent(prev => prev?.id === event.id ? event : prev)}
+        onUpdated={event => setSelectedEvent(prev => {
+          if (prev?.id !== event.id) return prev
+          return event.status === 'cancelled' ? null : event
+        })}
         onCreated={id => {
           setInvitation('')
           window.history.replaceState(null, '', '/')

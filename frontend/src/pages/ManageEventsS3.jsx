@@ -28,6 +28,24 @@ export default function ManageEventsS3({ onUpdated, onBack }) {
     setEditing(item)
   }
 
+  // AB#92 - Cancel only after explicit confirmation.
+  async function cancel(item) {
+    if (busy || !window.confirm(`לבטל את האירוע ״${item.title}״? לא ניתן יהיה להיכנס דרך ההזמנה.`)) return
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const { event } = await apiRequest('/api/events/' + item.id + '/cancel', { method: 'PATCH' })
+      setItems(list => list.filter(row => row.id !== event.id))
+      onUpdated(event)
+      setNotice(`האירוע ״${item.title}״ בוטל.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function save(e) {
     e.preventDefault()
     if (busy) return
@@ -86,6 +104,9 @@ export default function ManageEventsS3({ onUpdated, onBack }) {
                   <p>{item.location} · {item.event_date.split('-').reverse().join('/')} · {item.start_time.slice(0, 5)}</p>
                   <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={() => select(item)}>עריכת אירוע</button>
+                  <button type="button" className="btn btn-secondary" disabled={busy}
+                    style={{ color: '#991b1b', background: '#fff1f2' }}
+                    onClick={() => cancel(item)}>ביטול אירוע</button>
                 </article>
               ))}
             </>

@@ -1,10 +1,11 @@
+import DriverRequests from './DriverRequests'
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../api'
 
 const directions = { outbound: 'הלוך', return: 'חזור', both: 'הלוך וחזור' }
 const preferences = { any: 'ללא העדפה', male: 'גברים', female: 'נשים' }
 
-export default function EventRides({ eventId, refreshKey = 0 }) {
+export default function EventRides({ eventId, refreshKey = 0, driverId }) {
   const [rides, setRides] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -68,6 +69,7 @@ export default function EventRides({ eventId, refreshKey = 0 }) {
                 : 'ללא תשלום'}
             </p>
             <p>העדפת נוסעים: {preferences[ride.gender_preference]}</p>
+            {driverId && ride.driver_id === driverId && <DriverRequests rideId={ride.id} />}
           </li>
         ))}
       </ul>

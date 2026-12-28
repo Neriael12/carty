@@ -48,3 +48,14 @@ class EventManagementTests(unittest.TestCase):
         self.q.update.assert_not_called()
         self.q.execute.return_value.data = []
         self.assertEqual(self.client.put(self.path, json=self.values).status_code, 404)
+
+    def test_cancel_only_changes_status_for_owner(self):
+        self.q.execute.return_value.data = [{"id": "event", "status": "cancelled"}]
+        response = self.client.patch(self.path + "/cancel")
+        self.assertEqual(response.json()["event"]["status"], "cancelled")
+        self.q.update.assert_called_once_with({"status": "cancelled"})
+        self.q.eq.assert_any_call("organizer_id", self.owner)
+        self.q.eq.assert_any_call("status", "active")
+        self.q.eq.assert_any_call("id", self.path.split("/")[-1])
+        self.q.execute.return_value.data = []
+        self.assertEqual(self.client.patch(self.path + "/cancel").status_code, 404)

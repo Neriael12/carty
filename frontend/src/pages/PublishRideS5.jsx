@@ -66,7 +66,11 @@ export default function PublishRideS5({ eventId, currentUser, onBack }) {
             refreshKey={refreshKey}
             onChanged={refresh}
           />
-          <EventRides eventId={eventId} refreshKey={refreshKey} />
+          <EventRides
+            driverId={currentUser.id}
+            eventId={eventId}
+            refreshKey={refreshKey}
+          />
         </>
       )}
     </>
