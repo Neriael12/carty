@@ -37,6 +37,30 @@
 .ride-card h3 { margin-top: 0; }
 .ride-card p { margin: 0.4rem 0; }
 
+.passenger-request-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.passenger-request-direction {
+  display: grid;
+  gap: 0.4rem;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.passenger-request-direction select {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
