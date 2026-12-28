@@ -281,7 +281,10 @@ export default function App() {
       <CreateEventS3
         organizer={currentUser.full_name}
         onBack={() => setCurrentScreen('infra')}
-        onUpdated={event => setSelectedEvent(prev => prev?.id === event.id ? event : prev)}
+        onUpdated={event => setSelectedEvent(prev => {
+          if (prev?.id !== event.id) return prev
+          return event.status === 'cancelled' ? null : event
+        })}
         onCreated={id => {
           setInvitation('')
           window.history.replaceState(null, '', '/')
@@ -415,7 +418,12 @@ export default function App() {
           />
         )}
         {currentScreen === 'S6' && (
-          <DriversListS6 eventId={selectedEventId} onBack={() => setCurrentScreen('S4')} />
+          <DriversListS6
+            key={`${selectedEventId}:${currentUser?.id || ''}`}
+            eventId={selectedEventId}
+            passengerId={currentUser?.id || ''}
+            onBack={() => setCurrentScreen('S4')}
+          />
         )}
         {/* S1: התחברות והרשמה לחשבון (AB#72, AB#73) */}
         <section className="card">

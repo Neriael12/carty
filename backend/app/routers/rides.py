@@ -125,3 +125,36 @@ def list_event_rides(event_id: UUID, session: dict = Depends(get_current_user)):
             status_code=502, detail="לא ניתן לטעון את הנסיעות כרגע."
         ) from exc
     return {"items": [_public_ride(row) for row in result.data]}
+
+
+# AB#93 - Driver inbox. Contact information belongs to the approved contacts API.
+@router.get("/rides/{id}/requests")
+def driver_requests(id: UUID, session: dict = Depends(get_current_user)):
+    sb = _database()
+    try:
+        rides = (
+            sb.table("rides").select("id,event_id").eq("id", str(id))
+            .eq("driver_id", session["user"]["id"]).eq("status", "active")
+            .limit(1).execute()
+        )
+    except Exception as exc:
+        raise HTTPException(502, "בדיקת הנסיעה נכשלה.") from exc
+    if not rides.data:
+        raise HTTPException(404, "הנסיעה אינה זמינה.")
+    event_id = rides.data[0]["event_id"]
+    _active_event(sb, UUID(str(event_id)))
+    fields = ("id", "direction", "seats_requested", "status", "created_at")
+    try:
+        rows = (
+            sb.table("ride_requests")
+            .select(",".join(fields) + ",passenger:users!passenger_id(full_name)")
+            .eq("ride_id", str(id)).eq("event_id", str(event_id))
+            .order("created_at", desc=True).execute()
+        )
+    except Exception as exc:
+        raise HTTPException(502, "לא ניתן לטעון את בקשות ההצטרפות.") from exc
+    return {"items": [
+        {**{key: row.get(key) for key in fields},
+         "passenger_name": (row.get("passenger") or {}).get("full_name")}
+        for row in rows.data
+    ]}
