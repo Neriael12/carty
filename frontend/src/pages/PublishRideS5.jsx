@@ -161,7 +161,7 @@ export default function PublishRideS5({ eventId, currentUser, onBack }) {
           </form>
         )}
       </section>
-      {currentUser && <EventRides eventId={eventId} refreshKey={created?.id} />}
+      {currentUser && <EventRides driverId={currentUser.id} eventId={eventId} refreshKey={created?.id} />}
     </>
   )
 }
