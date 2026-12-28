@@ -3,9 +3,7 @@ from decimal import Decimal
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.db import get_supabase
 from app.routers.auth import get_current_user
 
@@ -110,23 +108,36 @@ def publish_ride(payload: RideCreate, session: dict = Depends(get_current_user))
 
 
 @router.get("/events/{event_id}/rides")
-def list_event_rides(event_id: UUID, session: dict = Depends(get_current_user)):
-    """AB#80: list only this event's active rides, without contact details."""
+def list_event_rides(
+    event_id: UUID,
+    direction: Optional[Literal["outbound", "return", "both"]] = Query(default=None),
+    session: dict = Depends(get_current_user),
+):
+    """AB#80 + AB#101: list active rides with optional direction filter."""
     sb = _database()
     _active_event(sb, event_id)
+
     try:
-        result = (
+        query = (
             sb.table("rides")
             .select(RIDE_FIELDS)
             .eq("event_id", str(event_id))
             .eq("status", "active")
-            .order("created_at", desc=True)
-            .execute()
         )
+
+        if direction == "outbound":
+            query = query.in_("direction", ["outbound", "both"])
+        elif direction == "return":
+            query = query.in_("direction", ["return", "both"])
+        elif direction == "both":
+            query = query.eq("direction", "both")
+
+        result = query.order("created_at", desc=True).execute()
     except Exception as exc:
         raise HTTPException(
             status_code=502, detail="לא ניתן לטעון את הנסיעות כרגע."
         ) from exc
+
     return {"items": [_public_ride(row) for row in result.data]}
 
 

@@ -17,6 +17,9 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
   const [successMsg, setSuccessMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
 
+  // AB#101 - Direction filter
+  const [directionFilter, setDirectionFilter] = useState('')
+
   const selectedRide = rides.find((ride) => ride.id === selectedRideId)
   const availableDirections = selectedRide
     ? getRequestDirections(selectedRide)
@@ -27,16 +30,24 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
     setRides([])
     setSelectedRideId('')
     setRequestDirection('')
-    setRequestedRideIds([])
     setSuccessMsg('')
     setErrorMsg('')
     setLoadError('')
     setLoading(Boolean(eventId))
+
     if (!eventId) {
       setLoadError('יש לפתוח את קישור האירוע כדי לצפות בנסיעות.')
       return
     }
-    apiRequest(`/api/events/${encodeURIComponent(eventId)}/rides`)
+
+    const params = new URLSearchParams()
+    if (directionFilter) params.set('direction', directionFilter)
+    const queryString = params.toString()
+    const url = `/api/events/${encodeURIComponent(eventId)}/rides${
+      queryString ? `?${queryString}` : ''
+    }`
+
+    apiRequest(url)
       .then((data) => {
         if (!cancelled) setRides(Array.isArray(data.items) ? data.items : [])
       })
@@ -46,10 +57,11 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
+
     return () => {
       cancelled = true
     }
-  }, [eventId])
+  }, [eventId, directionFilter])
 
   function chooseRide(ride) {
     setSelectedRideId(ride.id)
@@ -100,6 +112,43 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         בחרו נסיעה ואת הכיוון שאליו תרצו להצטרף. פרטי קשר נחשפים לאחר אישור
         הנהג.
       </p>
+
+      {/* AB#101 - סינון לפי כיוון */}
+      <div
+        className="rides-filters"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '12px',
+          alignItems: 'end',
+          marginBottom: '16px',
+        }}
+      >
+        <label>
+          כיוון נסיעה
+          <select
+            aria-label="סינון לפי כיוון נסיעה"
+            value={directionFilter}
+            onChange={(event) => setDirectionFilter(event.target.value)}
+          >
+            <option value="">הכל</option>
+            <option value="outbound">הלוך</option>
+            <option value="return">חזור</option>
+            <option value="both">הלוך וחזור</option>
+          </select>
+        </label>
+
+        {directionFilter && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setDirectionFilter('')}
+          >
+            נקה סינון
+          </button>
+        )}
+      </div>
+
       {loading && <p role="status">טוען נהגים זמינים...</p>}
       {loadError && (
         <div className="alert" role="alert">
@@ -107,7 +156,11 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         </div>
       )}
       {!loading && !loadError && rides.length === 0 && (
-        <p>עדיין לא פורסמו נסיעות לאירוע הזה.</p>
+        <p>
+          {directionFilter
+            ? 'לא נמצאו נסיעות התואמות לסינון שבחרת.'
+            : 'עדיין לא פורסמו נסיעות לאירוע הזה.'}
+        </p>
       )}
       <ul className="ride-list">
         {rides.map((ride) => {
