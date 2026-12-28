@@ -139,6 +139,8 @@ def list_event_rides(
         ) from exc
 
     return {"items": [_public_ride(row) for row in result.data]}
+
+
 # AB#93 - Driver inbox. Contact information belongs to the approved contacts API.
 @router.get("/rides/{id}/requests")
 def driver_requests(id: UUID, session: dict = Depends(get_current_user)):
