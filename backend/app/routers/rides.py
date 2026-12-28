@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.db import get_supabase
 from app.routers.auth import get_current_user
 
@@ -111,11 +112,19 @@ def publish_ride(payload: RideCreate, session: dict = Depends(get_current_user))
 def list_event_rides(
     event_id: UUID,
     direction: Optional[Literal["outbound", "return", "both"]] = Query(default=None),
+    departure_from: Optional[time] = Query(default=None),
+    departure_to: Optional[time] = Query(default=None),
     session: dict = Depends(get_current_user),
 ):
-    """AB#80 + AB#101: list active rides with optional direction filter."""
+    """AB#80 + AB#101 + AB#102: list active rides with optional direction & time filters."""
     sb = _database()
     _active_event(sb, event_id)
+
+    if departure_from and departure_to and departure_from > departure_to:
+        raise HTTPException(
+            status_code=400,
+            detail="שעת ההתחלה לא יכולה להיות מאוחרת משעת הסיום.",
+        )
 
     try:
         query = (
@@ -125,6 +134,7 @@ def list_event_rides(
             .eq("status", "active")
         )
 
+        # AB#101: סינון לפי כיוון
         if direction == "outbound":
             query = query.in_("direction", ["outbound", "both"])
         elif direction == "return":
@@ -132,7 +142,13 @@ def list_event_rides(
         elif direction == "both":
             query = query.eq("direction", "both")
 
-        result = query.order("created_at", desc=True).execute()
+        # AB#102: סינון לפי טווח שעת יציאה
+        if departure_from is not None:
+            query = query.gte("departure_time", departure_from.strftime("%H:%M:%S"))
+        if departure_to is not None:
+            query = query.lte("departure_time", departure_to.strftime("%H:%M:%S"))
+
+        result = query.order("departure_time", desc=False).execute()
     except Exception as exc:
         raise HTTPException(
             status_code=502, detail="לא ניתן לטעון את הנסיעות כרגע."
