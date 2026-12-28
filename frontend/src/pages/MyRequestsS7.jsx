@@ -213,6 +213,18 @@ export default function MyRequestsS7({ onBack, onExpired }) {
                     </button>
                   </div>
                 )}
+                        {req.status === 'approved' && (
+              <div style={{ marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleLeaveApproved(req.id)}
+                  disabled={cancellingId === req.id}
+                >
+                  {cancellingId === req.id ? 'מבטל השתתפות...' : 'בטל השתתפות בנסיעה'}
+                </button>
+              </div>
+            )}
               </div>
             )
           })}
@@ -220,4 +232,39 @@ export default function MyRequestsS7({ onBack, onExpired }) {
       )}
     </section>
   )
+}
+
+async function handleLeaveApproved(requestId) {
+  setCancellingId(requestId)
+  setErrorMsg('')
+  setSuccessMsg('')
+
+  const token = getToken()
+
+  try {
+    const res = await fetch(`/api/ride-requests/${requestId}/leave`, {
+      method: 'PATCH',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    const data = await res.json().catch(() => ({}))
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        if (onExpired) onExpired()
+        throw new Error('נדרשת התחברות מחדש כדי לבטל השתתפות.')
+      }
+      throw new Error(data.detail || `שגיאה בביטול ההשתתפות (${res.status})`)
+    }
+
+    setSuccessMsg('ההשתתפות בוטלה והמקום הפנוי הוחזר לרכב.')
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === requestId ? { ...item, status: 'cancelled' } : item
+      )
+    )
+  } catch (err) {
+    setErrorMsg(err.message || 'שגיאה בחיבור לשרת')
+  } finally {
+    setCancellingId('')
+  }
 }

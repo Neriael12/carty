@@ -322,3 +322,123 @@ def cancel_pending_ride_request(
         )
 
     return {"updated": update_res.data[0] if update_res.data else None}
+
+# ==============================================================================
+# AB#100 - ביטול השתתפות בנסיעה מאושרת והחזרת מקום פנוי לרכב
+# ==============================================================================
+
+@app.patch("/api/ride-requests/{request_id}/leave")
+def leave_approved_ride(
+    request_id: UUID,
+    session: dict = Depends(get_current_user),
+):
+    """ביטול השתתפות בבקשה מאושרת (approved) והחזרת המקומות הפנויים לרכב."""
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
+        )
+
+    passenger_id = session["user"]["id"]
+
+    try:
+        req_res = (
+            sb.table("ride_requests")
+            .select("id,ride_id,passenger_id,direction,seats_requested,status")
+            .eq("id", str(request_id))
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בשליפת הבקשה מ-Supabase: {exc}",
+        )
+
+    if not req_res.data:
+        raise HTTPException(status_code=404, detail="בקשת ההצטרפות לא נמצאה.")
+
+    req = req_res.data[0]
+
+    if req.get("passenger_id") != passenger_id:
+        raise HTTPException(status_code=403, detail="אין לך הרשאה לבטל השתתפות בבקשה זו.")
+
+    if req.get("status") != "approved":
+        raise HTTPException(
+            status_code=409,
+            detail="ניתן לבטל השתתפות כאן רק בנסיעה שכבר אושרה (approved).",
+        )
+
+    seats_to_restore = int(req.get("seats_requested") or 1)
+    direction = req.get("direction") or "outbound"
+    ride_id = req.get("ride_id")
+
+    # שליפת פרטי הרכב לעדכון המקומות הפנויים
+    try:
+        ride_res = (
+            sb.table("rides")
+            .select("id,seats_outbound,seats_return")
+            .eq("id", str(ride_id))
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בשליפת הנסיעה מ-Supabase: {exc}",
+        )
+
+    if not ride_res.data:
+        raise HTTPException(status_code=404, detail="הנסיעה המקושרת לא נמצאה.")
+
+    ride = ride_res.data[0]
+    seat_updates = {}
+    if direction in ("outbound", "both"):
+        seat_updates["seats_outbound"] = int(ride.get("seats_outbound") or 0) + seats_to_restore
+    if direction in ("return", "both"):
+        seat_updates["seats_return"] = int(ride.get("seats_return") or 0) + seats_to_restore
+
+    # 1. עדכון סטטוס הבקשה ל-cancelled (מותנה בכך שעדיין approved כדי למנוע ביטול כפול)
+    try:
+        update_req_res = (
+            sb.table("ride_requests")
+            .update({"status": "cancelled"})
+            .eq("id", str(request_id))
+            .eq("passenger_id", passenger_id)
+            .eq("status", "approved")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בביטול ההשתתפות: {exc}",
+        )
+
+    if not update_req_res.data:
+        raise HTTPException(
+            status_code=409,
+            detail="ההשתתפות כבר בוטלה או שאינה מאושרת.",
+        )
+
+    # 2. החזרת המקומות הפנויים לרכב
+    try:
+        update_ride_res = (
+            sb.table("rides")
+            .update(seat_updates)
+            .eq("id", str(ride_id))
+            .execute()
+        )
+    except Exception as exc:
+        # ניסיון שחזור סטטוס הבקשה אם עדכון המקומות נכשל
+        sb.table("ride_requests").update({"status": "approved"}).eq("id", str(request_id)).execute()
+        raise HTTPException(
+            status_code=502,
+            detail=f"שגיאה בהחזרת המקומות הפנויים לרכב: {exc}",
+        )
+
+    return {
+        "updated_request": update_req_res.data[0],
+        "updated_ride": update_ride_res.data[0] if update_ride_res.data else None,
+        "restored_seats": seats_to_restore,
+    }
