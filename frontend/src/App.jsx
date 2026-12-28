@@ -6,6 +6,7 @@ import InfraStats from './InfraStats'
 import PublishRideS5 from './pages/PublishRideS5'
 import ApprovedContacts from './pages/ApprovedContacts'
 import ProfileS8 from './pages/ProfileS8'
+import MyRequestsS7 from './pages/MyRequestsS7'
 
 import { useEffect, useState } from 'react'
 
@@ -317,6 +318,15 @@ export default function App() {
               יצירה וניהול אירועים
             </button>
           )}
+              {currentUser && (
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => setCurrentScreen('S7')}
+          >
+            הבקשות שלי (S7)
+          </button>
+        )}
           {currentUser && (
             <button
               className="btn btn-primary"
@@ -372,6 +382,17 @@ export default function App() {
               setCurrentScreen('infra')
               setAuthMode('login')
               setAuthError('יש להתחבר מחדש כדי לעדכן פרופיל.')
+            }}
+          />
+        )}
+            {currentScreen === 'S7' && currentUser && (
+          <MyRequestsS7
+            onBack={() => setCurrentScreen('infra')}
+            onExpired={() => {
+              handleLogout()
+              setCurrentScreen('infra')
+              setAuthMode('login')
+              setAuthError('יש להתחבר מחדש כדי לצפות בבקשות.')
             }}
           />
         )}
