@@ -179,3 +179,10 @@ def edit_event(id: UUID, payload: EventEdit, session: dict = Depends(get_current
         changes.pop("access_code", None)
     row = _update_owned_event(id, session, changes)
     return {"event": {key: row.get(key) for key in EVENT_FIELDS}}
+
+
+# AB#92 - Keep the event record and invalidate its invitation.
+@router.patch("/{id}/cancel")
+def cancel_event(id: UUID, session: dict = Depends(get_current_user)):
+    row = _update_owned_event(id, session, {"status": "cancelled"})
+    return {"event": {"id": row["id"], "status": row["status"]}}
