@@ -13,20 +13,27 @@ const DIRECTION_LABELS = {
   both: 'דו-כיווני (הלוך וחזור)',
 }
 
+function getToken() {
+  return (
+    localStorage.getItem('carty_token') ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('access_token') ||
+    ''
+  )
+}
+
 export default function MyRequestsS7({ onBack, onExpired }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+  const [cancellingId, setCancellingId] = useState('')
 
   async function fetchMyRequests() {
     setLoading(true)
     setErrorMsg('')
 
-    const token =
-      localStorage.getItem('carty_token') ||
-      localStorage.getItem('token') ||
-      localStorage.getItem('access_token') ||
-      ''
+    const token = getToken()
 
     try {
       const res = await fetch('/api/ride-requests/my', {
@@ -47,6 +54,41 @@ export default function MyRequestsS7({ onBack, onExpired }) {
       setErrorMsg(err.message || 'שגיאה בחיבור לשרת')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleCancelPending(requestId) {
+    setCancellingId(requestId)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    const token = getToken()
+
+    try {
+      const res = await fetch(`/api/ride-requests/${requestId}/cancel`, {
+        method: 'PATCH',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        if (res.status === 401) {
+          if (onExpired) onExpired()
+          throw new Error('נדרשת התחברות מחדש כדי לבטל בקשה.')
+        }
+        throw new Error(data.detail || `שגיאה בביטול הבקשה (${res.status})`)
+      }
+
+      setSuccessMsg('הבקשה בוטלה בהצלחה.')
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === requestId ? { ...item, status: 'cancelled' } : item
+        )
+      )
+    } catch (err) {
+      setErrorMsg(err.message || 'שגיאה בחיבור לשרת')
+    } finally {
+      setCancellingId('')
     }
   }
 
@@ -74,6 +116,12 @@ export default function MyRequestsS7({ onBack, onExpired }) {
       </div>
 
       {loading && <p style={{ marginTop: '16px' }}>טוען את הבקשות שלך...</p>}
+
+      {successMsg && (
+        <div className="status-box ok" style={{ marginTop: '16px' }}>
+          {successMsg}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="alert" style={{ marginTop: '16px' }}>
@@ -152,6 +200,31 @@ export default function MyRequestsS7({ onBack, onExpired }) {
                     <strong>הערה לנהג:</strong> {req.note}
                   </div>
                 )}
+
+                {req.status === 'pending' && (
+                  <div style={{ marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => handleCancelPending(req.id)}
+                      disabled={cancellingId === req.id}
+                    >
+                      {cancellingId === req.id ? 'מבטל בקשה...' : 'בטל בקשה'}
+                    </button>
+                  </div>
+                )}
+                        {req.status === 'approved' && (
+              <div style={{ marginTop: '6px' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleLeaveApproved(req.id)}
+                  disabled={cancellingId === req.id}
+                >
+                  {cancellingId === req.id ? 'מבטל השתתפות...' : 'בטל השתתפות בנסיעה'}
+                </button>
+              </div>
+            )}
               </div>
             )
           })}
@@ -159,4 +232,39 @@ export default function MyRequestsS7({ onBack, onExpired }) {
       )}
     </section>
   )
+}
+
+async function handleLeaveApproved(requestId) {
+  setCancellingId(requestId)
+  setErrorMsg('')
+  setSuccessMsg('')
+
+  const token = getToken()
+
+  try {
+    const res = await fetch(`/api/ride-requests/${requestId}/leave`, {
+      method: 'PATCH',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    const data = await res.json().catch(() => ({}))
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        if (onExpired) onExpired()
+        throw new Error('נדרשת התחברות מחדש כדי לבטל השתתפות.')
+      }
+      throw new Error(data.detail || `שגיאה בביטול ההשתתפות (${res.status})`)
+    }
+
+    setSuccessMsg('ההשתתפות בוטלה והמקום הפנוי הוחזר לרכב.')
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === requestId ? { ...item, status: 'cancelled' } : item
+      )
+    )
+  } catch (err) {
+    setErrorMsg(err.message || 'שגיאה בחיבור לשרת')
+  } finally {
+    setCancellingId('')
+  }
 }
