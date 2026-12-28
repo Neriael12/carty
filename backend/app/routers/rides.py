@@ -18,10 +18,9 @@ RIDE_FIELDS = (
 )
 
 
-class RideCreate(BaseModel):
+class RideDetails(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    event_id: UUID
     origin: str = Field(min_length=1, max_length=200)
     direction: Literal["outbound", "return", "both"]
     departure_time: time
@@ -56,6 +55,10 @@ class RideCreate(BaseModel):
         if not self.has_fee:
             self.fee_amount = Decimal("0")
         return self
+
+
+class RideCreate(RideDetails):
+    event_id: UUID
 
 
 def _database():

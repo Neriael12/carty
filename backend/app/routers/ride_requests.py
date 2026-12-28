@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.db import get_supabase
 from app.routers.auth import get_current_user
+from app.services.driver_management import raise_operation_error
 
 router = APIRouter(prefix="/api/ride-requests", tags=["Ride requests"])
 
@@ -109,6 +110,7 @@ def create_ride_request(
             .execute()
         )
     except Exception as exc:
+        raise_operation_error(exc)
         if (
             getattr(exc, "code", None) == "23505"
             or "23505" in str(exc)
