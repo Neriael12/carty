@@ -3,6 +3,7 @@ import CreateEventS3 from './pages/CreateEventS3'
 import EventS4 from './pages/EventS4'
 import DriversListS6 from './pages/DriversListS6'
 import InfraStats from './InfraStats'
+import InfraUpdate from './InfraUpdate'
 import PublishRideS5 from './pages/PublishRideS5'
 import ApprovedContacts from './pages/ApprovedContacts'
 import ProfileS8 from './pages/ProfileS8'
@@ -639,6 +640,13 @@ export default function App() {
         </section>
 
         <InfraStats configured={health?.supabase_configured} />
+
+        {/* E2E - יוסף שמידט - עדכון רשומת בדיקה קיימת */}
+        <InfraUpdate
+          configured={health?.supabase_configured}
+          checks={checks}
+          onUpdated={loadInfraChecks}
+        />
 
         {/* E2E - אייל מרסיאנו */}
         <section className="card">

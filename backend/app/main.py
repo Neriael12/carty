@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends
 from app.routers.auth import get_current_user
@@ -40,6 +40,10 @@ app.include_router(ride_requests_router)
 class InfraCheckCreate(BaseModel):
     member_name: str = Field(..., min_length=1, max_length=100, description="שם איש הצוות")
     action_note: str = Field(..., min_length=1, max_length=300, description="תיאור הבדיקה")
+
+
+class InfraCheckUpdate(BaseModel):
+    action_note: str = Field(..., min_length=1, max_length=300, description="תיאור הבדיקה המעודכן")
 
 
 @app.get("/api/health")
@@ -183,6 +187,43 @@ def search_infra_checks(
             status_code=500,
             detail="שגיאה בחיפוש רשומות ב-Supabase",
         ) from exc
+
+
+# ==============================================================================
+# E2E - יוסף שמידט - עדכון רשומת בדיקה קיימת (שלב ג1)
+# ==============================================================================
+
+@app.patch("/api/infra-checks/{check_id}")
+def update_infra_check(
+    payload: InfraCheckUpdate,
+    check_id: int = Path(..., ge=1, description="מזהה רשומת הבדיקה לעדכון"),
+):
+    """עדכון תיאור הבדיקה (action_note) של רשומה בטבלת infra_checks ב-Supabase."""
+    action_note = payload.action_note.strip()
+    if not action_note:
+        raise HTTPException(status_code=400, detail="יש להזין תיאור בדיקה לא ריק.")
+
+    sb = get_supabase()
+    if sb is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase לא מוגדר עדיין בקובץ .env (יש להזין SUPABASE_URL ו-SUPABASE_KEY).",
+        )
+
+    try:
+        response = (
+            sb.table("infra_checks")
+            .update({"action_note": action_note})
+            .eq("id", check_id)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"שגיאה בעדכון רשומה ב-Supabase: {exc}") from exc
+
+    if not response.data:
+        raise HTTPException(status_code=404, detail="רשומת הבדיקה לא נמצאה.")
+
+    return {"updated": response.data[0]}
 
 
 # ==============================================================================

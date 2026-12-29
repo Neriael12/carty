@@ -272,12 +272,14 @@ body {
   margin-bottom: 1rem;
 }
 
-.check-form input {
+.check-form input,
+.check-form select {
   flex: 1 1 200px;
   padding: 0.65rem 0.8rem;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.95rem;
+  background: #ffffff;
 }
 
 .btn {
