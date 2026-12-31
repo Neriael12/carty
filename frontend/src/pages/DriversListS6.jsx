@@ -22,6 +22,14 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
   const [departureFrom, setDepartureFrom] = useState('')
   const [departureTo, setDepartureTo] = useState('')
 
+  // AB#118 - AI Recommendation
+  const [prefOrigin, setPrefOrigin] = useState('')
+  const [prefTime, setPrefTime] = useState('')
+  const [recommendation, setRecommendation] = useState(null)
+  const [recLoading, setRecLoading] = useState(false)
+  const [recError, setRecError] = useState('')
+  const [recRequested, setRecRequested] = useState(false)
+
   const hasActiveFilters = Boolean(directionFilter || departureFrom || departureTo)
   const selectedRide = rides.find((ride) => ride.id === selectedRideId)
   const availableDirections = selectedRide
@@ -80,7 +88,30 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
     setSuccessMsg('')
     setErrorMsg('')
   }
+  async function handleGetRecommendation() {
+  if (!eventId) return
+  setRecLoading(true)
+  setRecError('')
+  setRecRequested(true)
 
+  const params = new URLSearchParams()
+  if (prefOrigin.trim()) params.set('preferred_origin', prefOrigin.trim())
+  if (directionFilter) params.set('direction', directionFilter)
+  if (prefTime) params.set('preferred_time', prefTime)
+
+  const qs = params.toString()
+  try {
+    const data = await apiRequest(
+      `/api/events/${encodeURIComponent(eventId)}/rides/recommend${qs ? `?${qs}` : ''}`,
+    )
+    setRecommendation(data.recommended || null)
+  } catch (err) {
+    setRecError(err.message || 'שגיאה בקבלת המלצה')
+    setRecommendation(null)
+  } finally {
+    setRecLoading(false)
+  }
+  }
   async function handleSendRideRequest(event) {
     event.preventDefault()
     if (
@@ -179,7 +210,92 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
           </button>
         )}
       </div>
+      {/* AB#118 - כרטיס המלצת AI */}
+<div
+  className="ai-recommend-card"
+  style={{
+    border: '1px solid #0b5ed7',
+    borderRadius: '10px',
+    padding: '14px',
+    marginBottom: '16px',
+    backgroundColor: '#f0f7ff',
+  }}
+>
+  <h3 style={{ marginTop: 0 }}>המלצת נסיעה חכמה (AI)</h3>
+  <div
+    style={{
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '10px',
+      alignItems: 'end',
+      marginBottom: '10px',
+    }}
+  >
+    <label>
+      מוצא מועדף
+      <input
+        type="text"
+        placeholder="לדוגמה: תל אביב"
+        value={prefOrigin}
+        onChange={(event) => setPrefOrigin(event.target.value)}
+      />
+    </label>
+    <label>
+      שעת יציאה מועדפת
+      <input
+        type="time"
+        value={prefTime}
+        onChange={(event) => setPrefTime(event.target.value)}
+      />
+    </label>
+    <button
+      type="button"
+      className="btn btn-primary"
+      onClick={handleGetRecommendation}
+      disabled={recLoading || !eventId}
+    >
+      {recLoading ? 'מחשב התאמה...' : 'קבל המלצת AI'}
+    </button>
+  </div>
 
+  {recError && (
+    <div className="alert" role="alert">
+      {recError}
+    </div>
+  )}
+
+  {!recLoading && recRequested && !recError && !recommendation && (
+    <p className="hint" style={{ marginBottom: 0 }}>
+      לא נמצאה כרגע נסיעה פנויה שמתאימה להעדפות שלך.
+    </p>
+  )}
+
+  {recommendation && (
+    <div style={{ marginTop: '8px' }}>
+      <p style={{ margin: '4px 0' }}>
+        <strong>
+          {recommendation.origin} · {directionLabels[recommendation.direction]}
+        </strong>{' '}
+        — התאמה של <strong>{recommendation.match_score}%</strong>
+      </p>
+      <ul style={{ margin: '6px 0' }}>
+        {(recommendation.reasons || []).map((reason, idx) => (
+          <li key={idx}>{reason}</li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        disabled={requestedRideIds.includes(recommendation.id)}
+        onClick={() => chooseRide(recommendation)}
+      >
+        {requestedRideIds.includes(recommendation.id)
+          ? 'כבר נשלחה בקשה לנסיעה זו'
+          : 'בחר נסיעה מומלצת זו'}
+      </button>
+    </div>
+  )}
+</div>
       {loading && <p role="status">טוען נהגים זמינים...</p>}
       {loadError && (
         <div className="alert" role="alert">
