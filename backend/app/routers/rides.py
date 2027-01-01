@@ -188,3 +188,136 @@ def driver_requests(id: UUID, session: dict = Depends(get_current_user)):
          "passenger_name": (row.get("passenger") or {}).get("full_name")}
         for row in rows.data
     ]}
+
+# ==============================================================================
+# AB#118 - המלצות נסיעה חכמות (AI / Scoring engine)
+# ==============================================================================
+
+@router.get("/events/{event_id}/rides/recommend")
+def recommend_ride(
+    event_id: UUID,
+    preferred_origin: Optional[str] = Query(default=None, max_length=200),
+    direction: Optional[Literal["outbound", "return", "both"]] = Query(default=None),
+    preferred_time: Optional[time] = Query(default=None),
+    session: dict = Depends(get_current_user),
+):
+    """החזרת הנסיעה המומלצת ביותר עבור המשתמש המחובר עם ציון התאמה והסבר."""
+    sb = _database()
+    _active_event(sb, event_id)
+
+    user_id = session["user"]["id"]
+
+    try:
+        result = (
+            sb.table("rides")
+            .select(RIDE_FIELDS)
+            .eq("event_id", str(event_id))
+            .eq("status", "active")
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail="לא ניתן לטעון נסיעות לצורך המלצה."
+        ) from exc
+
+    rides = result.data or []
+    pref_origin_clean = (preferred_origin or "").strip().lower()
+    pref_minutes = (
+        preferred_time.hour * 60 + preferred_time.minute
+        if preferred_time is not None
+        else None
+    )
+
+    scored = []
+    for row in rides:
+        # לא ממליצים על הנסיעה של המשתמש עצמו
+        if row.get("driver_id") == user_id:
+            continue
+
+        ride_dir = row.get("direction") or "outbound"
+        seats_out = int(row.get("seats_outbound") or 0)
+        seats_ret = int(row.get("seats_return") or 0)
+
+        # בדיקת התאמת כיוון ומקומות פנויים
+        if direction == "outbound" and (ride_dir == "return" or seats_out < 1):
+            continue
+        if direction == "return" and (ride_dir == "outbound" or seats_ret < 1):
+            continue
+        if direction == "both" and (ride_dir != "both" or seats_out < 1 or seats_ret < 1):
+            continue
+        if direction is None and seats_out < 1 and seats_ret < 1:
+            continue
+
+        score = 50
+        reasons = []
+
+        # 1. התאמת עיר/אזור מוצא
+        origin_text = (row.get("origin") or "").strip().lower()
+        if pref_origin_clean and origin_text:
+            if pref_origin_clean in origin_text or origin_text in pref_origin_clean:
+                score += 25
+                reasons.append("מוצא תואם להעדפה שלך")
+            else:
+                pref_words = {w for w in pref_origin_clean.split() if len(w) > 1}
+                origin_words = {w for w in origin_text.split() if len(w) > 1}
+                if pref_words & origin_words:
+                    score += 15
+                    reasons.append("אזור מוצא קרוב להעדפה שלך")
+
+        # 2. התאמת כיוון
+        if direction and ride_dir == direction:
+            score += 10
+            reasons.append("מתאים בדיוק לכיוון שבחרת")
+        elif direction and ride_dir == "both":
+            score += 8
+            reasons.append("נסיעה גמישה בשני הכיוונים")
+
+        # 3. קרבה לשעת יציאה מועדפת
+        dep_raw = row.get("departure_time")
+        if pref_minutes is not None and dep_raw:
+            try:
+                parts = str(dep_raw).split(":")
+                ride_minutes = int(parts[0]) * 60 + int(parts[1])
+                diff = abs(ride_minutes - pref_minutes)
+                if diff <= 15:
+                    score += 20
+                    reasons.append("שעת יציאה כמעט זהה לזמן שביקשת")
+                elif diff <= 45:
+                    score += 12
+                    reasons.append("שעת יציאה קרובה לזמן שביקשת")
+                elif diff <= 90:
+                    score += 5
+                    reasons.append("שעת יציאה בטווח סביר מההעדפה שלך")
+            except Exception:
+                pass
+
+        # 4. זמינות מקומות
+        total_seats = seats_out + seats_ret
+        if total_seats >= 3:
+            score += 8
+            reasons.append("זמינות מקומות גבוהה")
+        elif total_seats >= 1:
+            score += 4
+
+        # 5. ללא תשלום
+        if not row.get("has_fee"):
+            score += 7
+            reasons.append("ללא השתתפות בעלות")
+
+        if not reasons:
+            reasons.append("נסיעה פעילה עם מקומות פנויים")
+
+        scored.append(
+            {
+                **_public_ride(row),
+                "match_score": min(100, score),
+                "reasons": reasons,
+            }
+        )
+
+    scored.sort(key=lambda item: item["match_score"], reverse=True)
+
+    return {
+        "recommended": scored[0] if scored else None,
+        "alternatives": scored[1:3],
+    }
