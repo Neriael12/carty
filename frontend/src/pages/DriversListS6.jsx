@@ -66,6 +66,21 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
     return () => {
       cancelled = true
     }
+    apiRequest('/api/ride-requests/my')
+      .then((data) => {
+        if (cancelled) return
+        const activeIds = (Array.isArray(data.items) ? data.items : [])
+          .filter(
+            (req) =>
+              req.event_id === eventId &&
+              (req.status === 'pending' || req.status === 'approved'),
+          )
+          .map((req) => req.ride_id)
+        setRequestedRideIds(activeIds)
+      })
+      .catch(() => {
+        // לא חוסמים את הצגת הנהגים אם שליפת הבקשות הקיימות נכשלה
+      })
   }, [eventId, directionFilter, departureFrom, departureTo])
 
   function clearFilters() {
@@ -105,7 +120,11 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         }),
       })
       if (!data.created?.id) throw new Error('לא התקבל אישור לשמירת הבקשה.')
-      setRequestedRideIds((ids) => [...ids, selectedRide.id])
+      setRequestedRideIds((ids) =>
+      ids.includes(selectedRide.id) ? ids : [...ids, selectedRide.id],
+    )
+    setSelectedRideId('')
+    setRequestDirection('')
       setSuccessMsg(
         `בקשת הצטרפות ל${directionLabels[requestDirection]} נשלחה וממתינה לאישור הנהג.`,
       )
@@ -197,6 +216,7 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
         {rides.map((ride) => {
           const isOwnRide = ride.driver_id === passengerId
           const hasSeats = getRequestDirections(ride).length > 0
+          const alreadyRequested = requestedRideIds.includes(ride.id)
           return (
             <li
               className="ride-card"
@@ -233,14 +253,16 @@ export default function DriversListS6({ eventId, onBack, passengerId = '' }) {
                   name="selected-ride"
                   aria-label={`בחר נסיעה מ${ride.origin}`}
                   checked={selectedRideId === ride.id}
-                  disabled={submitting || isOwnRide || !hasSeats}
+                 disabled={submitting || isOwnRide || !hasSeats || alreadyRequested}
                   onChange={() => chooseRide(ride)}
                 />
                 {isOwnRide
                   ? 'זו הנסיעה שלך'
-                  : !hasSeats
-                    ? 'אין מקומות פנויים'
-                    : 'בחרו בנסיעה זו'}
+                  : alreadyRequested
+                    ? 'כבר נשלחה בקשה לנסיעה זו'
+                    : !hasSeats
+                      ? 'אין מקומות פנויים'
+                      : 'בחרו בנסיעה זו'}
               </label>
               {requestedRideIds.includes(ride.id) && (
                 <p>נשלחה בקשה הממתינה לאישור.</p>

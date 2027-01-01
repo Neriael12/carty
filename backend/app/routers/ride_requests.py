@@ -93,6 +93,30 @@ def create_ride_request(
     if not event.data or event.data[0]["status"] != "active":
         raise HTTPException(status_code=409, detail="האירוע אינו פעיל.")
 
+        # AB#117: מניעת כפילות לאותה נסיעה (אך מותר לשלוח בקשות לנהגים אחרים באותו אירוע)
+        try:
+            existing_res = (
+                sb.table("ride_requests")
+                .select("id,status")
+                .eq("ride_id", str(payload.ride_id))
+                .eq("passenger_id", passenger_id)
+                .in_("status", ["pending", "approved"])
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502, detail="לא ניתן לבדוק בקשות קיימות כרגע."
+            ) from exc
+
+        if existing_res.data:
+            existing_status = existing_res.data[0].get("status")
+            detail = (
+                "כבר אושרה לך השתתפות בנסיעה הזו."
+                if existing_status == "approved"
+                else "כבר נשלחה בקשת הצטרפות ממתינה לנסיעה הזו."
+            )
+            raise HTTPException(status_code=409, detail=detail)
     try:
         result = (
             sb.table("ride_requests")
